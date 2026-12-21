@@ -11,5 +11,7 @@ if [[ ! -x "$PY" ]]; then
   echo "JARVIS isn't installed yet (no .venv). Run ./install.sh first." >&2
   exit 1
 fi
-cd "$ROOT/backend"
-exec "$PY" -m app.cli "$@"
+# Stay in the caller's directory so relative paths (images, WAVs) work.
+# -P: don't let a stray ./app folder in the current directory shadow JARVIS.
+export PYTHONPATH="$ROOT/backend${PYTHONPATH:+:$PYTHONPATH}"
+exec "$PY" -P -m app.cli "$@"
