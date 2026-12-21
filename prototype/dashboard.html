@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J.A.R.V.I.S. — Dashboard Prototype</title>
+<style>
+  :root{
+    --bg:#0b1018; --panel:#111a26; --panel2:#16212f; --line:#21324a;
+    --text:#dbe6f3; --muted:#8193a8; --cyan:#4fd1e8; --cyan-dim:#2a7d8c;
+    --ok:#4ade80; --warn:#fbbf24; --bad:#f87171; --radius:10px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  button,input,select,textarea{font:inherit;color:inherit}
+  :focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+  .proto{background:#3b2a07;color:#fde68a;text-align:center;font-size:13px;padding:6px 12px;
+    border-bottom:1px solid #6b4b0d}
+  .app{display:grid;grid-template-columns:220px 1fr;height:calc(100% - 31px)}
+  nav{background:var(--panel);border-right:1px solid var(--line);padding:18px 12px;
+    display:flex;flex-direction:column;gap:4px;overflow:auto}
+  .brand{display:flex;align-items:center;gap:10px;padding:4px 8px 18px}
+  .core{width:34px;height:34px;border-radius:50%;border:2px solid var(--cyan);
+    box-shadow:0 0 12px var(--cyan-dim),inset 0 0 10px var(--cyan-dim);position:relative}
+  .core::after{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--cyan);
+    opacity:.75;animation:pulse 3s ease-in-out infinite}
+  @keyframes pulse{50%{opacity:.35}}
+  @media (prefers-reduced-motion:reduce){.core::after{animation:none}}
+  .brand b{letter-spacing:.2em;font-size:14px}
+  .brand small{display:block;color:var(--muted);font-size:11px;letter-spacing:.05em}
+  nav button{background:none;border:0;text-align:left;padding:9px 12px;border-radius:8px;
+    color:var(--muted);cursor:pointer;display:flex;justify-content:space-between}
+  nav button:hover{background:var(--panel2);color:var(--text)}
+  nav button[aria-current=page]{background:var(--panel2);color:var(--cyan);
+    box-shadow:inset 2px 0 0 var(--cyan)}
+  .tag{font-size:10px;border:1px solid var(--line);border-radius:6px;padding:0 5px;color:var(--muted)}
+  main{overflow:auto;padding:24px clamp(14px,3vw,32px)}
+  h1{font-size:20px;font-weight:600;margin:0 0 4px;letter-spacing:.02em}
+  .sub{color:var(--muted);margin:0 0 20px;font-size:14px}
+  .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+  .card h3{margin:0 0 10px;font-size:12px;font-weight:600;color:var(--muted);
+    text-transform:uppercase;letter-spacing:.08em}
+  .big{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}
+  .unit{font-size:13px;color:var(--muted);font-weight:400}
+  .bar{height:6px;background:var(--panel2);border-radius:4px;margin-top:10px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--cyan);transition:width .6s}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+  .ok{background:var(--ok)} .warn{background:var(--warn)} .bad{background:var(--bad)} .off{background:#4b5563}
+  .na{color:var(--muted);font-style:italic}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line)}
+  th{color:var(--muted);font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+  .btn{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 14px;cursor:pointer}
+  .btn:hover{border-color:var(--cyan-dim)}
+  .btn.primary{background:var(--cyan);color:#05212a;border-color:var(--cyan);font-weight:600}
+  .btn.danger{border-color:#7f1d1d;color:#fca5a5}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+  input[type=text],input[type=search],select{background:var(--bg);border:1px solid var(--line);
+    border-radius:8px;padding:8px 12px;width:100%}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .stack{display:flex;flex-direction:column;gap:14px}
+  /* chat */
+  .chat{display:flex;flex-direction:column;height:calc(100vh - 160px);min-height:380px}
+  .log{flex:1;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:4px 2px 12px}
+  .msg{max-width:min(680px,92%);padding:10px 14px;border-radius:12px;white-space:pre-wrap}
+  .msg.user{align-self:flex-end;background:#163447;border:1px solid #1f4a63}
+  .msg.bot{align-self:flex-start;background:var(--panel);border:1px solid var(--line)}
+  .msg.tool{align-self:flex-start;background:transparent;border:1px dashed var(--cyan-dim);
+    font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;color:#a5e9f5}
+  .msg.tool.fail{border-color:#7f1d1d;color:#fca5a5}
+  .msg .meta{display:block;font:11px system-ui;color:var(--muted);margin-top:6px}
+  .composer{display:flex;gap:8px;border-top:1px solid var(--line);padding-top:12px}
+  .pill{font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+  .rec{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:99px;
+    border:1px solid var(--line)}
+  .rec.live{border-color:var(--bad);color:#fecaca}
+  .rec.live .dot{background:var(--bad);animation:pulse 1s infinite}
+  .ptt{width:120px;height:120px;border-radius:50%;border:2px solid var(--cyan-dim);background:var(--panel2);
+    cursor:pointer;font-weight:600;letter-spacing:.08em;user-select:none}
+  .ptt.active{border-color:var(--bad);box-shadow:0 0 0 6px #7f1d1d55}
+  dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px;
+    max-width:420px;padding:22px}
+  dialog::backdrop{background:#000a}
+  .switch{display:flex;justify-content:space-between;align-items:center;padding:10px 0;
+    border-bottom:1px solid var(--line)}
+  .switch:last-child{border:0}
+  .muted{color:var(--muted)}
+  .burger{display:none}
+  @media (max-width:760px){
+    .app{grid-template-columns:1fr}
+    nav{position:fixed;inset:31px 30% 0 0;z-index:5;transform:translateX(-105%);transition:transform .2s}
+    nav.open{transform:none}
+    .burger{display:inline-block;margin-bottom:12px}
+  }
+</style>
+</head>
+<body>
+<div class="proto" role="note">PROTOTYPE — clickable design mock. Numbers, devices and events below are <b>simulated</b> to show layout; the real build shows live data or “unavailable”.</div>
+<div class="app">
+  <nav id="nav" aria-label="Main">
+    <div class="brand"><div class="core" aria-hidden="true"></div><div><b>J.A.R.V.I.S.</b><small>LOCAL · PRIVATE</small></div></div>
+  </nav>
+  <main id="main" tabindex="-1"></main>
+</div>
+
+<dialog id="confirm">
+  <h3 style="margin-top:0">Confirmation required</h3>
+  <p id="confirmText"></p>
+  <p class="muted" style="font-size:13px">This action is in the <b>CONFIRM_REQUIRED</b> permission tier. Nothing runs until you approve.</p>
+  <div class="row" style="justify-content:flex-end">
+    <button class="btn" id="cNo">Cancel</button>
+    <button class="btn primary" id="cYes">Approve</button>
+  </div>
+</dialog>
+
+<script>
+// ---------------- simulated state (prototype only) ----------------
+const S = {
+  model:"qwen3:8b", ollama:true, mqtt:true, db:true,
+  cpu:18, temp:52, ram:[11.2,32], disk:[412,1000], gpu:31, gpuTemp:47, vram:[6.1,16],
+  muted:false, listening:false, wake:true,
+  devices:[
+    {id:"demo", name:"Status LED panel", type:"esp32_status_panel", online:true, beat:"2 s ago", tel:"LED: off · RSSI −52 dBm", cmds:["led.on","led.off","led.pattern"]},
+    {id:"climate", name:"Desk sensor", type:"esp32_sensor_demo", online:true, beat:"4 s ago", tel:"22.4 °C · 41 % RH", cmds:[]},
+    {id:"helmet", name:"Helmet controller", type:"helmet_v0", online:false, beat:"3 h ago", tel:"—", cmds:["hud.notify","led.set"]},
+  ],
+  memories:[
+    {id:1,kind:"fact",text:"My server is called 'forge'.",src:"chat · 'remember this'",at:"2026-12-18 21:04"},
+    {id:2,kind:"preference",text:"Prefers Celsius and 24-hour time.",src:"settings",at:"2026-12-17 10:12"},
+    {id:3,kind:"project",text:"Helmet: ESP32-S3, WS2812 eyes, 2S Li-ion pack.",src:"chat · 'remember this'",at:"2026-12-15 19:40"},
+  ],
+  automations:[
+    {id:1,name:"Desk too warm",when:"climate.temp > 28 °C",then:"HUD notify + LED amber",confirm:false,on:true,last:"never fired"},
+    {id:2,name:"GPU hot",when:"gpu.temp > 80 °C for 2 min",then:"Dashboard alert",confirm:false,on:true,last:"never fired"},
+    {id:3,name:"Restart voice worker on crash",when:"service jarvis-voice down",then:"service.restart",confirm:true,on:false,last:"—"},
+  ],
+  events:["17:20 demo · heartbeat","17:19 climate · telemetry 22.4 °C","17:12 chat · tool time.now ok","14:03 helmet · offline (last-will)"],
+  vision:false,
+};
+
+// ---------------- fast-path router (mirrors jarvis_core.py) ----------------
+const INTENTS = [
+  {tool:"time.now", re:[/what(?:'s| is) the time/i,/what time is it/i]},
+  {tool:"system.status", re:[/(server|system) status/i,/how much (ram|memory)/i,/cpu (usage|load|temp)/i]},
+  {tool:"devices.list", re:[/what devices/i,/(list|show) devices/i]},
+  {tool:"device.led", re:[/turn (?<s>on|off) the (?<d>[a-z0-9_-]+) led/i], args:m=>({device_id:m.groups.d.toLowerCase(),on:m.groups.s.toLowerCase()==="on"})},
+  {tool:"service.restart", re:[/restart (?:the )?(?<v>jarvis-[a-z]+)/i], args:m=>({service:m.groups.v}), confirm:true},
+  {tool:"voice.mute", re:[/(stop listening|mute( the)? mic)/i]},
+];
+function route(t){for(const i of INTENTS)for(const r of i.re){const m=t.match(r);if(m)return{...i,args:i.args?i.args(m):{}}}return null}
+function runTool(tool,args){
+  switch(tool){
+    case "time.now": return {ok:true,data:{time:new Date().toTimeString().slice(0,5)}};
+    case "system.status": return {ok:true,data:{cpu_percent:S.cpu,cpu_temp_c:S.temp,ram_free_gb:+(S.ram[1]-S.ram[0]).toFixed(1),gpu_util:S.gpu}};
+    case "devices.list": return {ok:true,data:{online:S.devices.filter(d=>d.online).map(d=>d.id),offline:S.devices.filter(d=>!d.online).map(d=>d.id)}};
+    case "device.led": {const d=S.devices.find(x=>x.id===args.device_id);
+      if(!d) return {ok:false,error:`unknown device '${args.device_id}'`};
+      if(!d.online) return {ok:false,error:`no acknowledgement from ${d.id} (offline)`};
+      if(!d.cmds.includes(args.on?"led.on":"led.off")) return {ok:false,error:`${d.id} does not allow that command`};
+      d.tel=`LED: ${args.on?"on":"off"} · RSSI −52 dBm`; return {ok:true,data:{device:d.id,led:args.on,ack_ms:38}};}
+    case "service.restart": return {ok:false,error:"service control is not implemented in the prototype"};
+    case "voice.mute": S.muted=true; return {ok:true,data:{muted:true}};
+  }
+}
+function phrase(tool,r){
+  if(!r.ok) return `I couldn't do that: ${r.error}.`;
+  const d=r.data;
+  return {
+    "time.now":()=>`It's ${d.time}.`,
+    "system.status":()=>`CPU at ${d.cpu_percent}% and ${d.cpu_temp_c} °C, ${d.ram_free_gb} GB RAM free, GPU at ${d.gpu_util}%.`,
+    "devices.list":()=>`Online: ${d.online.join(", ")||"none"}. Offline: ${d.offline.join(", ")||"none"}.`,
+    "device.led":()=>`Done — ${d.device} confirmed the LED is ${d.led?"on":"off"}.`,
+    "voice.mute":()=>"Microphone muted.",
+  }[tool]();
+}
+
+// ---------------- pages ----------------
+const pct=(a,b)=>Math.round(a/b*100);
+const metric=(t,v,u,p)=>`<div class="card"><h3>${t}</h3><div class="big">${v}<span class="unit"> ${u}</span></div>${p!=null?`<div class="bar"><i style="width:${p}%"></i></div>`:""}</div>`;
+const st=(ok,label)=>`<span class="dot ${ok?"ok":"bad"}"></span>${label}`;
+
+const PAGES = {
+ Overview:{render:()=>`
+  <h1>Good evening.</h1><p class="sub">All core services nominal · model <b>${S.model}</b> on GPU</p>
+  <div class="card" style="margin-bottom:14px"><form class="row" onsubmit="quick(event)">
+    <input type="text" id="q" placeholder="Quick command — try “check server status” or “turn on the demo LED”" aria-label="Quick command">
+    <button class="btn primary">Send</button></form><div id="qout" class="muted" style="margin-top:8px;font-size:14px"></div></div>
+  <div class="grid">
+   ${metric("CPU",S.cpu,"%",S.cpu)}${metric("CPU temp",S.temp,"°C",null)}
+   ${metric("RAM",S.ram[0],`/ ${S.ram[1]} GB`,pct(...S.ram))}${metric("Disk",S.disk[0],`/ ${S.disk[1]} GB`,pct(...S.disk))}
+   ${metric("Tesla T4",S.gpu,"% util",S.gpu)}${metric("VRAM",S.vram[0],`/ ${S.vram[1]} GB`,pct(...S.vram))}
+   <div class="card"><h3>Services</h3>${st(S.ollama,"Ollama")}<br>${st(S.db,"PostgreSQL")}<br>${st(S.mqtt,"MQTT")}<br><span class="dot off"></span>Vision <span class="muted">(disabled)</span></div>
+   <div class="card"><h3>Devices</h3>${S.devices.map(d=>`<div><span class="dot ${d.online?"ok":"off"}"></span>${d.name}</div>`).join("")}</div>
+  </div>
+  <div class="card" style="margin-top:14px"><h3>Recent events</h3>${S.events.map(e=>`<div class="muted" style="font-size:14px">${e}</div>`).join("")}</div>`},
+
+ Chat:{render:()=>`
+  <div class="row" style="justify-content:space-between"><div><h1>Chat</h1><p class="sub" style="margin:0">Fast-path commands run instantly; everything else goes to the local LLM.</p></div>
+  <button class="btn" onclick="newChat()">New conversation</button></div>
+  <div class="chat card" style="margin-top:14px"><div class="log" id="log" aria-live="polite"></div>
+   <form class="composer" onsubmit="send(event)"><input type="text" id="inp" placeholder="Message JARVIS…" aria-label="Message" autocomplete="off">
+   <button class="btn" type="button" id="stop" onclick="stopGen()" disabled>Stop</button><button class="btn primary">Send</button></form></div>`,
+  after:()=>{if(!chatLog.length)botSay("Good evening. I'm online and running locally. How can I help?");else chatLog.forEach(paint)}},
+
+ Voice:{render:()=>`
+  <h1>Voice</h1><p class="sub">Microphone is never recording unless the indicator below is red.</p>
+  <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">
+   <div class="card" style="text-align:center"><h3>Push to talk</h3>
+     <div class="rec ${S.listening?"live":""}" id="recInd"><span class="dot off"></span><span id="recTxt">${S.muted?"Muted":S.listening?"Recording…":"Not recording"}</span></div>
+     <div style="margin:20px 0"><button class="ptt" id="ptt" ${S.muted?"disabled":""} onpointerdown="ptt(true)" onpointerup="ptt(false)" onpointerleave="ptt(false)" onkeydown="if(event.key===' ')ptt(true)" onkeyup="if(event.key===' ')ptt(false)">HOLD</button></div>
+     <button class="btn ${S.muted?"primary":"danger"}" onclick="S.muted=!S.muted;show('Voice')">${S.muted?"Unmute microphone":"Mute microphone"}</button></div>
+   <div class="card"><h3>Pipeline</h3>
+     <div class="switch"><span>Wake word “Hey JARVIS”</span><span class="pill">${S.wake?"armed (local)":"off"}</span></div>
+     <div class="switch"><span>Speech-to-text</span><span class="pill">faster-whisper · small</span></div>
+     <div class="switch"><span>Text-to-speech</span><span class="pill">Piper · en_GB</span></div>
+     <div class="switch"><span>Raw audio stored</span><span class="pill">never (default)</span></div></div>
+   <div class="card"><h3>Devices</h3><label>Microphone<select><option>Browser default microphone</option></select></label><br><br>
+     <label>Output<select><option>Browser default speakers</option></select></label><br><br>
+     <label>Voice<select><option>en_GB-alan (Piper)</option><option>en_US-ryan (Piper)</option></select></label></div>
+  </div>`},
+
+ Memory:{render:()=>`
+  <h1>Memory</h1><p class="sub">Only things you explicitly asked JARVIS to remember. Conversation history is kept separately.</p>
+  <div class="row" style="margin-bottom:14px"><input type="search" id="ms" placeholder="Search memories" oninput="show('Memory',true)" value="${memQ}" style="flex:1;min-width:200px">
+   <button class="btn" onclick="exportMem()">Export JSON</button></div>
+  <div class="card">${(()=>{const l=S.memories.filter(m=>m.text.toLowerCase().includes(memQ.toLowerCase()));
+   return l.length?`<table><thead><tr><th>Type</th><th>Memory</th><th>Source</th><th>Saved</th><th></th></tr></thead><tbody>${l.map(m=>`<tr><td><span class="pill">${m.kind}</span></td><td>${m.text}</td><td class="muted">${m.src}</td><td class="muted">${m.at}</td><td><button class="btn danger" onclick="delMem(${m.id})" aria-label="Delete memory">Delete</button></td></tr>`).join("")}</tbody></table>`
+   :`<p class="na">No memories match.</p>`})()}</div>
+  <div class="card" style="margin-top:14px"><h3>Retention</h3><div class="switch"><span>Conversation history</span><select style="width:auto"><option>90 days</option><option>30 days</option><option>Forever</option></select></div>
+  <div class="switch"><span>Long-term memories</span><span class="pill">until you delete them</span></div></div>`},
+
+ Devices:{render:()=>`
+  <h1>Devices</h1><p class="sub">ESP32 devices over authenticated MQTT. Commands only count as done when the device acknowledges.</p>
+  <div class="card"><table><thead><tr><th>Device</th><th>State</th><th>Heartbeat</th><th>Telemetry</th><th>Allowed commands</th></tr></thead><tbody>
+  ${S.devices.map(d=>`<tr><td><b>${d.name}</b><br><span class="muted" style="font-size:12px">${d.id} · ${d.type}</span></td><td>${st(d.online,d.online?"online":"offline")}</td><td class="muted">${d.beat}</td><td>${d.tel}</td><td>${d.cmds.map(c=>`<span class="pill">${c}</span>`).join(" ")||'<span class="na">read-only</span>'}</td></tr>`).join("")}
+  </tbody></table></div>
+  <div class="card" style="margin-top:14px"><h3>Pair a new device</h3><ol class="muted" style="margin:0;padding-left:18px">
+   <li>Click <i>Generate credentials</i> — JARVIS creates a per-device MQTT user + ACL.</li>
+   <li>Copy them into the firmware's <code>secrets.h</code> and flash over USB.</li>
+   <li>The device appears here when its first heartbeat arrives.</li></ol>
+   <div class="row" style="margin-top:12px"><input type="text" id="newDev" placeholder="device id, e.g. desk_leds" style="max-width:260px"><button class="btn" onclick="pair()">Generate credentials</button></div><div id="pairOut" class="muted" style="margin-top:8px"></div></div>`},
+
+ Automations:{render:()=>`
+  <h1>Automations</h1><p class="sub">Event rules run locally, without the LLM.</p>
+  <div class="card"><table><thead><tr><th>Rule</th><th>When</th><th>Then</th><th>Confirm</th><th>Last run</th><th>Enabled</th></tr></thead><tbody>
+  ${S.automations.map(a=>`<tr><td><b>${a.name}</b></td><td><code>${a.when}</code></td><td>${a.then}</td><td>${a.confirm?'<span class="pill">required</span>':"—"}</td><td class="muted">${a.last}</td>
+   <td><button class="btn ${a.on?"primary":""}" onclick="toggleAuto(${a.id})" aria-pressed="${a.on}">${a.on?"On":"Off"}</button></td></tr>`).join("")}</tbody></table></div>`},
+
+ Vision:{render:()=>`
+  <h1>Vision</h1><p class="sub">Disabled by default. Object/person <i>detection</i> only — never face identification.</p>
+  <div class="card"><div class="switch"><span><b>Camera subsystem</b><br><span class="muted" style="font-size:13px">When on, a red indicator shows on every page.</span></span>
+   <button class="btn ${S.vision?"danger":""}" onclick="S.vision=!S.vision;show('Vision')">${S.vision?"Stop camera now":"Enable…"}</button></div>
+   <div class="switch"><span>Snapshots on events</span><span class="pill">off</span></div>
+   <div class="switch"><span>Retention</span><span class="pill">24 h</span></div>
+   <div class="switch"><span>Cloud upload</span><span class="pill">never</span></div></div>
+  ${S.vision?`<div class="card" style="margin-top:14px"><p class="na">No camera sources configured yet — add an RTSP/USB source in Settings. (Planned for Phase 6.)</p></div>`:""}`},
+
+ Settings:{render:()=>`
+  <h1>Settings</h1><p class="sub">Local-first defaults. Anything that leaves this machine is labelled.</p>
+  <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">
+   <div class="card"><h3>AI</h3><div class="switch"><span>Provider</span><span class="pill">Ollama (local)</span></div>
+    <div class="switch"><span>Endpoint</span><code>http://127.0.0.1:11434</code></div>
+    <div class="switch"><span>Model</span><select style="width:auto"><option>qwen3:8b</option><option>llama3.1:8b</option><option>qwen3:4b</option></select></div>
+    <div class="switch"><span>Cloud providers</span><span class="pill">off · opt-in</span></div></div>
+   <div class="card"><h3>Security</h3><div class="switch"><span>API bind address</span><code>127.0.0.1:8000</code></div>
+    <div class="switch"><span>LAN access</span><span class="pill">off</span></div>
+    <div class="switch"><span>Active sessions</span><button class="btn danger" onclick="alert('Prototype: would revoke all other sessions.')">Revoke others</button></div></div>
+   <div class="card"><h3>Privacy</h3><div class="switch"><span>Telemetry to external services</span><span class="pill">none</span></div>
+    <div class="switch"><span>Device control</span><span class="pill">enabled</span></div>
+    <div class="switch"><span>Microphone</span><span class="pill">push-to-talk</span></div></div>
+  </div>`},
+
+ System:{render:()=>`
+  <h1>System</h1><p class="sub">Health, logs (secrets redacted) and model benchmark.</p>
+  <div class="grid">
+   <div class="card"><h3>API</h3>${st(true,"healthy")} <span class="muted">· up 3 d 4 h</span></div>
+   <div class="card"><h3>Ollama</h3>${st(S.ollama,"responding")} <span class="muted">· ${S.model}</span></div>
+   <div class="card"><h3>GPU temp</h3><div class="big">${S.gpuTemp}<span class="unit"> °C</span></div></div>
+   <div class="card"><h3>Network</h3><div class="na">unavailable on this host</div></div>
+  </div>
+  <div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Model benchmark</h3><button class="btn" id="bench" onclick="bench()">Run benchmark</button></div>
+   <p class="muted" id="benchOut" style="margin-bottom:0">Measures time-to-first-token and tokens/s on <i>your</i> T4. No numbers are shown until it actually runs.</p></div>
+  <div class="card" style="margin-top:14px"><h3>Logs</h3><pre style="margin:0;font-size:12px;color:var(--muted);white-space:pre-wrap">17:20:01 INFO  mqtt   heartbeat device=demo
+17:12:44 INFO  tools  tool=time.now decision=allowed ok=true dur_ms=0.4
+17:12:40 INFO  auth   login user=admin token=[REDACTED]
+14:03:10 WARN  mqtt   device offline (last-will) device=helmet</pre></div>`},
+};
+const TAGS={Vision:"off",Voice:"P3",Automations:"P5"};
+
+// ---------------- behaviour ----------------
+let current="Overview", memQ="", chatLog=[], genTimer=null;
+const nav=document.getElementById("nav"), main=document.getElementById("main");
+Object.keys(PAGES).forEach(p=>{const b=document.createElement("button");b.textContent=p;
+  if(TAGS[p]){const t=document.createElement("span");t.className="tag";t.textContent=TAGS[p];b.append(t)}
+  b.onclick=()=>{show(p);nav.classList.remove("open")};b.dataset.p=p;nav.append(b)});
+function show(p,keepFocus){current=p;
+  if(p==="Memory"){const el=document.getElementById("ms");if(el)memQ=el.value}
+  main.innerHTML=`<button class="btn burger" onclick="nav.classList.toggle('open')" aria-label="Menu">☰ Menu</button>`+PAGES[p].render();
+  PAGES[p].after?.();
+  nav.querySelectorAll("button").forEach(b=>{b.dataset.p===p?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current")});
+  if(keepFocus){const el=document.getElementById("ms");el.focus();el.setSelectionRange(el.value.length,el.value.length)}}
+
+function handle(text, onDone){
+  const t0=performance.now(), hit=route(text);
+  if(!hit) return onDone({llm:true});
+  if(hit.confirm){return askConfirm(`Run <b>${hit.tool}</b> with <code>${JSON.stringify(hit.args)}</code>?`,ok=>{
+    if(!ok) return onDone({tool:hit.tool,args:hit.args,r:{ok:false,error:"cancelled by you"},ms:0});
+    onDone({tool:hit.tool,args:hit.args,r:runTool(hit.tool,hit.args),ms:+(performance.now()-t0).toFixed(1)})})}
+  onDone({tool:hit.tool,args:hit.args,r:runTool(hit.tool,hit.args),ms:+(performance.now()-t0).toFixed(1)});
+}
+function quick(e){e.preventDefault();const q=document.getElementById("q"),out=document.getElementById("qout");
+  handle(q.value,res=>{out.textContent=res.llm?"→ No fast-path match; this would be sent to the local LLM (open Chat).":`${phrase(res.tool,res.r)}  [${res.tool} · ${res.ms} ms]`});q.value=""}
+
+function paint(m){const log=document.getElementById("log");if(!log)return;const d=document.createElement("div");
+  d.className="msg "+m.role+(m.fail?" fail":"");const body=document.createElement("span");body.className="body";body.textContent=m.text;d.append(body);
+  if(m.meta){const s=document.createElement("span");s.className="meta";s.textContent=m.meta;d.append(s)}
+  if(m.role==="bot"){const c=document.createElement("button");c.className="pill";c.style.marginLeft="8px";c.textContent="Copy";
+    c.onclick=()=>{navigator.clipboard?.writeText(m.text);c.textContent="Copied"};d.querySelector(".meta")?.append(c)||d.append(c)}
+  log.append(d);log.scrollTop=log.scrollHeight;return d}
+function push(m){chatLog.push(m);return paint(m)}
+function botSay(text,meta){push({role:"bot",text,meta})}
+function send(e){e.preventDefault();const inp=document.getElementById("inp"),text=inp.value.trim();if(!text)return;inp.value="";
+  push({role:"user",text});
+  handle(text,res=>{
+    if(res.llm) return stream(`(Simulated LLM reply) In the real build, “${text}” is sent to ${S.model} via Ollama with your recent history and any relevant memories, and the answer streams in token by token like this. You can press Stop at any time.`);
+    push({role:"tool",text:`⚙ ${res.tool}(${JSON.stringify(res.args)})\n→ ${JSON.stringify(res.r.ok?res.r.data:{error:res.r.error})}`,fail:!res.r.ok,meta:`fast path · ${res.ms} ms · no LLM`});
+    botSay(phrase(res.tool,res.r));
+  })}
+function stream(full){const m={role:"bot",text:"",meta:`${S.model} · streaming`};chatLog.push(m);const el=paint(m);
+  const words=full.split(" ");let i=0;document.getElementById("stop").disabled=false;
+  genTimer=setInterval(()=>{if(i>=words.length)return stopGen(true);m.text+=(i?" ":"")+words[i++];el.querySelector(".body").textContent=m.text;
+    document.getElementById("log").scrollTop=1e9},45);
+  stream.el=el;stream.m=m}
+function stopGen(done){clearInterval(genTimer);genTimer=null;const b=document.getElementById("stop");if(b)b.disabled=true;
+  if(!done&&stream.m){stream.m.text+=" [stopped]";stream.el.querySelector(".body").textContent=stream.m.text}}
+function newChat(){stopGen(true);chatLog=[];show("Chat")}
+
+function askConfirm(html,cb){const d=document.getElementById("confirm");document.getElementById("confirmText").innerHTML=html;
+  d.showModal();const y=document.getElementById("cYes"),n=document.getElementById("cNo");
+  const fin=v=>{d.close();y.onclick=n.onclick=null;cb(v)};y.onclick=()=>fin(true);n.onclick=()=>fin(false);d.oncancel=()=>fin(false)}
+
+function ptt(on){if(S.muted)return;S.listening=on;const r=document.getElementById("recInd"),t=document.getElementById("recTxt"),b=document.getElementById("ptt");
+  r.classList.toggle("live",on);b.classList.toggle("active",on);t.textContent=on?"Recording… (simulated)":"Not recording"}
+function delMem(id){askConfirm("Permanently delete this memory?",ok=>{if(ok){S.memories=S.memories.filter(m=>m.id!==id);show("Memory")}})}
+function exportMem(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(S.memories,null,2)],{type:"application/json"}));a.download="jarvis-memories.json";a.click()}
+function toggleAuto(id){const a=S.automations.find(x=>x.id===id);a.on=!a.on;show("Automations")}
+function pair(){const v=document.getElementById("newDev").value.trim(),o=document.getElementById("pairOut");
+  o.textContent=/^[a-z0-9_-]{1,32}$/.test(v)?`Prototype: would create MQTT user “${v}” with ACL jarvis/devices/${v}/# and show a one-time password.`:"Use 1–32 lowercase letters, digits, - or _."}
+function bench(){const b=document.getElementById("bench"),o=document.getElementById("benchOut");b.disabled=true;o.textContent="Running… (prototype: no real model attached)";
+  setTimeout(()=>{b.disabled=false;o.textContent="Prototype has no Ollama connection, so no measurement was taken. The real build reports TTFT, tokens/s and GPU/CPU placement from your server."},900)}
+
+show("Overview");
+</script>
+</body>
+</html>
