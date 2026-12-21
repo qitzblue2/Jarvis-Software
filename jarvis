@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# J.A.R.V.I.S. command-line entry point. Run ./jarvis --help
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export JARVIS_ROOT="$ROOT"
+PY="$ROOT/.venv/bin/python"
+if [[ ! -x "$PY" ]]; then
+  if [[ "${1:-}" == "doctor" || "${1:-}" == "discover" ]]; then
+    exec python3 "$ROOT/scripts/$([[ $1 == doctor ]] && echo jarvis_doctor.py || echo discover.py)" "${@:2}"
+  fi
+  echo "JARVIS isn't installed yet (no .venv). Run ./install.sh first." >&2
+  exit 1
+fi
+cd "$ROOT/backend"
+exec "$PY" -m app.cli "$@"

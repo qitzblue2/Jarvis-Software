@@ -1,0 +1,44 @@
+# J.A.R.V.I.S. services. Ollama runs natively on the host (best NVIDIA T4 support, one install).
+# All ports bind to 127.0.0.1 unless you deliberately change MQTT_BIND in .env for ESP32 devices.
+# The backend and frontend services are added in the next build phase (the "brain").
+
+name: jarvis
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.1-pg17        # PostgreSQL 17 + pgvector, pinned
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: jarvis
+      POSTGRES_USER: jarvis
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./jarvis secrets init}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jarvis -d jarvis"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mosquitto:
+    image: eclipse-mosquitto:2.0.22
+    restart: unless-stopped
+    volumes:
+      - ./config/mosquitto:/mosquitto/config:ro    # mosquitto.conf + generated passwd/acl (hashes only)
+      - mosquitto-data:/mosquitto/data
+    ports:
+      # 127.0.0.1 = this machine only. For ESP32s on your LAN set MQTT_BIND to the server's LAN IP
+      # (never port-forward this on your router).
+      - "${MQTT_BIND:-127.0.0.1}:${MQTT_PORT:-1883}:1883"
+    healthcheck:
+      # The broker is healthy when it answers - here it correctly refuses an unauthenticated client.
+      test: ["CMD-SHELL", "mosquitto_sub -h 127.0.0.1 -t healthcheck -C 1 -W 2 2>&1 | grep -qiE 'not authori|refused'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres-data:
+  mosquitto-data:
