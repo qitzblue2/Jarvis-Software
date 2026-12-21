@@ -101,9 +101,9 @@ def recommend(info: dict) -> list[str]:
         tips.append("GPU has ~16 GB: qwen3:8b (Q4_K_M, ~5-6 GB) fits with room for Whisper small/medium on GPU.")
         tips.append("Try qwen3:14b (~9-10 GB) only after benchmarking; keep one large model loaded at a time.")
     elif vram:
-        tips.append(f"GPU has {vram} MiB: prefer qwen3:4b or qwen3:8b with a short context.")
+        tips.append(f"GPU has {vram} MiB: prefer qwen3:4b-instruct or qwen3:8b with a short context.")
     else:
-        tips.append("No NVIDIA GPU visible: use qwen3:4b (CPU) and Whisper base.en int8. Expect slower replies.")
+        tips.append("No NVIDIA GPU visible: use qwen3:4b-instruct (CPU; plain qwen3:4b is a thinking-only model) and Whisper base.en int8. Expect slower replies.")
     if (info.get("ram_gb") or 0) < 16:
         tips.append("Less than 16 GB RAM: run either voice or vision workers, not both.")
     return tips

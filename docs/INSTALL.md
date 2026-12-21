@@ -58,8 +58,21 @@ end up with exactly one installation. It listens on `127.0.0.1:11434` only.
 ollama pull qwen3:8b
 ```
 ```bash
-ollama run qwen3:8b "Say hello in five words"
+ollama run qwen3:8b --think=false "Say hello in five words"
 ```
+
+### No GPU (CPU-only servers)
+Use a smaller model and set it in `.env` (`JARVIS_MODEL=...`, `STT_DEVICE=cpu`):
+
+| Free RAM | Model |
+|---|---|
+| 8 GB or less | `qwen3:1.7b` |
+| 8–16 GB | `qwen3:4b-instruct` |
+| 16 GB or more | `qwen3:8b` (slow on CPU) |
+
+Don't use plain `qwen3:4b`: on Ollama that tag is the thinking-only 2507 model, so it
+reasons out loud before every answer even with `--think=false`. `qwen3:4b-instruct` is
+the same size without the thinking.
 
 ## Docker without sudo
 After the installer adds you to the `docker` group, **log out and back in** (or run `newgrp docker`).
