@@ -6,6 +6,7 @@
   ./jarvis simulate ...         run a fake ESP32 device (LED panel, sensor or helmet)
   ./jarvis voice ...            text-to-speech, speech-to-text, wake word, training
   ./jarvis vision ...           object/motion detection (off by default)
+  ./jarvis testpanel            web page with a test button for every app
   ./jarvis doctor               health check of this machine
   ./jarvis discover             non-sensitive hardware summary
 
@@ -81,6 +82,10 @@ def _main(argv: list[str] | None = None) -> int:
         from app.vision.cli import main as vision_main
 
         return vision_main(rest)
+    if cmd == "testpanel":
+        from app.testpanel import main as panel_main
+
+        return panel_main(rest)
     if cmd in ("doctor", "discover"):
         import runpy
 

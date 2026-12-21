@@ -48,8 +48,12 @@ class Transcriber:
         self.device, compute = pick_device(device)
         self.model_name = model
         t0 = time.perf_counter()
-        self.model = WhisperModel(model, device=self.device, compute_type=compute,
-                                  download_root=str(paths.ensure(paths.data_dir() / "models" / "whisper")))
+        root = str(paths.ensure(paths.data_dir() / "models" / "whisper"))
+        try:  # already downloaded: load without asking the Hugging Face Hub again
+            self.model = WhisperModel(model, device=self.device, compute_type=compute,
+                                      download_root=root, local_files_only=True)
+        except Exception:  # first run (or incomplete download): fetch it
+            self.model = WhisperModel(model, device=self.device, compute_type=compute, download_root=root)
         self.load_ms = round((time.perf_counter() - t0) * 1000)
 
     def transcribe(self, audio: np.ndarray | Path, sr: int = TARGET_SR) -> Transcript:

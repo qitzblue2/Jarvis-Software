@@ -3,6 +3,15 @@
 Every step shows the command, what it does and what you should see. Stop any running command
 with **Ctrl+C**. Run everything from the `jarvis` folder.
 
+## Fastest: the test panel (one page, one button per app)
+From your own PC (Windows, macOS or Linux), one command connects, starts the panel and
+forwards it to your browser over SSH. Nothing is opened to the internet:
+```bash
+ssh -t -L 8765:127.0.0.1:8765 root@YOUR_SERVER "cd ~/jarvis && ./jarvis testpanel"
+```
+Then open the `http://127.0.0.1:8765/?t=...` link it prints, and press **Run all**.
+Press Ctrl+C in that window to stop it.
+
 ## 0. Install and check
 
 ```bash
