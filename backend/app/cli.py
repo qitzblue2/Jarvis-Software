@@ -28,6 +28,13 @@ def main(argv: list[str] | None = None) -> int:
     except (FileNotFoundError, ValueError, PermissionError, ConnectionError, TimeoutError) as exc:
         if os.environ.get("JARVIS_DEBUG"):
             raise
+        if type(exc).__name__ == "ValidationError" and hasattr(exc, "errors"):
+            print("✗ A setting in your .env file has an invalid value:", file=sys.stderr)
+            for err in exc.errors():
+                name = str(err["loc"][0]).upper() if err.get("loc") else "?"
+                print(f"    {name}={err.get('input')!s}  →  {err.get('msg')}", file=sys.stderr)
+            print("  Fix it with: nano .env", file=sys.stderr)
+            return 1
         print(f"✗ {exc}\n  (set JARVIS_DEBUG=1 to see the full error)", file=sys.stderr)
         return 1
 

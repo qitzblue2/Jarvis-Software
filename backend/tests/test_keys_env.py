@@ -103,3 +103,29 @@ def test_secrets_generated_when_example_has_comments(jarvis_env):
     f = jarvis_env / ".env"
     f.write_text("JARVIS_SECRET_KEY=   # [generated]\nPOSTGRES_PASSWORD=  # [generated]\nMQTT_PASSWORD= # x\n")
     assert init_local_secrets(EnvFile(f)) == ["JARVIS_SECRET_KEY", "MQTT_PASSWORD", "POSTGRES_PASSWORD"]
+
+
+def test_settings_accept_uppercase_choices(jarvis_env, monkeypatch):
+    from app.core.config import Settings
+
+    monkeypatch.setenv("STT_DEVICE", "CPU")
+    monkeypatch.setenv("JARVIS_MODE", " Home ")
+    s = Settings()
+    assert s.stt_device == "cpu"
+    assert s.jarvis_mode == "home"
+
+
+def test_cli_explains_bad_setting(jarvis_env, monkeypatch, capsys):
+    from app import cli
+    from app.core.config import get_settings
+
+    get_settings.cache_clear()
+    monkeypatch.setenv("STT_DEVICE", "gpu")
+    try:
+        rc = cli.main(["devices", "list"])
+    finally:
+        get_settings.cache_clear()
+    err = capsys.readouterr().err
+    assert rc == 1
+    assert "STT_DEVICE=gpu" in err
+    assert "nano .env" in err

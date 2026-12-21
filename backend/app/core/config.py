@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from . import paths
@@ -38,6 +38,12 @@ class Settings(BaseSettings):
     vision_snapshots: bool = False
     vision_retention_hours: int = Field(default=24, ge=1, le=24 * 365)
     vision_min_confidence: float = Field(default=0.4, gt=0, lt=1)
+
+    @field_validator("jarvis_mode", "stt_device", mode="before")
+    @classmethod
+    def _lowercase_choice(cls, v: object) -> object:
+        # Accept "CPU", " Home " etc. from hand-edited .env files.
+        return v.strip().lower() if isinstance(v, str) else v
 
 
 @lru_cache
