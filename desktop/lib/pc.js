@@ -22,7 +22,7 @@ const SECRET_FILE = /(^|[\\/])(id_(rsa|dsa|ecdsa|ed25519)[^\\/]*|\.env(\.[^\\/]*
 // Commands that are refused outright, even if the user would click Allow: they wreck disks, boot,
 // security or the firewall, or need admin rights (do those yourself).
 const DENY_COMMANDS = [
-  [/\b(format(-volume)?\s+[a-z]:|diskpart|mkfs|fdisk|parted|wipefs|clear-disk|initialize-disk)\b/i, 'disk formatting/partitioning'],
+  [/\bformat(-volume)?\s+[a-z]:|\b(format-volume|diskpart|mkfs|fdisk|parted|wipefs|clear-disk|initialize-disk)\b/i, 'disk formatting/partitioning'],
   [/\bdd\b[^|]*\bof=\/dev\//i, 'writing to a raw disk'],
   [/\brm\s+(-[a-z]*\s+)*(-[a-z]*r[a-z]*|--recursive)\b[^|;&]*\s(\/|~|\$HOME|\/\*|[a-z]:\\?)(\s|$)/i, 'deleting a whole drive or home folder'],
   [/remove-item\b[^|;&]*-recurse[^|;&]*\s(['"]?[a-z]:\\?['"]?|~|\$home|\$env:userprofile)(\s|$)/i, 'deleting a whole drive or home folder'],
@@ -31,7 +31,7 @@ const DENY_COMMANDS = [
   [/\b(netsh\s+(adv)?firewall|set-netfirewall|new-netfirewallrule|ufw|iptables|nft\s|pfctl)\b/i, 'firewall changes'],
   [/\bset-mppreference\b|\bdisable(realtime|behavior)monitoring|\bsetenforce\b|\bspctl\s+--master-disable\b|\bcsrutil\b/i, 'turning off security protection'],
   [/\breg(\.exe)?\s+(delete|add)\s+hklm|remove-item\b[^|;&]*hklm:/i, 'changing system-wide registry'],
-  [/\b(sudo|runas|doas|pkexec|su\s+-)\b|-verb\s+runas/i, 'admin rights (run admin commands yourself)'],
+  [/\b(sudo|runas|doas|pkexec)\b|\bsu\s+-|-verb\s+runas/i, 'admin rights (run admin commands yourself)'],
   [/\b(iwr|irm|invoke-webrequest|invoke-restmethod|curl|wget)\b[^|]*\|\s*(iex|invoke-expression|sh|bash|zsh|python)\b/i, 'downloading and running a script'],
   [/:\(\)\s*\{\s*:\|:&\s*\};:/, 'fork bomb'],
 ];
