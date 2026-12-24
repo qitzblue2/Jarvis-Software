@@ -30,11 +30,20 @@ def serve(argv: list[str]) -> int:
     except RuntimeError as exc:
         print(f"✗ {exc}", file=sys.stderr)
         return 1
-    print(f"JARVIS brain on http://{s.jarvis_api_host}:{s.jarvis_api_port}  (model {s.jarvis_model})", flush=True)
+    ssl_args: dict[str, str] = {}
+    if s.jarvis_api_tls:
+        from app.satellite import tls
+
+        cert, key = tls.ensure_cert()
+        ssl_args = {"ssl_certfile": str(cert), "ssl_keyfile": str(key)}
+    scheme = "https" if ssl_args else "http"
+    print(f"JARVIS brain on {scheme}://{s.jarvis_api_host}:{s.jarvis_api_port}  (model {s.jarvis_model})", flush=True)
     if s.jarvis_api_host not in ("127.0.0.1", "localhost", "::1"):
-        print("  ⚠ The web page is reachable from your network. Keep a strong password.", flush=True)
+        print("  ⚠ The web page/API is reachable from your network. Keep a strong password.", flush=True)
+        if not ssl_args:
+            print("  ⚠ ...and it is NOT encrypted. For the internet use ./jarvis app enable (HTTPS).", flush=True)
     uvicorn.run(app, host=s.jarvis_api_host, port=s.jarvis_api_port, log_config=None, access_log=False,
-                proxy_headers=False, server_header=False)
+                proxy_headers=False, server_header=False, **ssl_args)  # type: ignore[arg-type]
     return 0
 
 

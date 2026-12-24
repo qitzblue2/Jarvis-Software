@@ -96,3 +96,58 @@ def test_security_headers(client):
     r = client.get("/")
     assert r.headers["x-frame-options"] == "DENY" and "default-src 'self'" in r.headers["content-security-policy"]
     assert "J.A.R.V.I.S." in r.text
+
+
+def test_conversations_are_private_per_user(client, monkeypatch):
+    local(client, monkeypatch)
+    client.post("/api/setup", json={"username": "sam", "password": "correct horse battery"})
+    client.post("/api/chat", json={"text": "remember that the cat is called Max", "conversation_id": "c-sam"})
+    convs = client.get("/api/conversations").json()
+    assert convs[0]["id"] == "c-sam" and convs[0]["title"] == "remember that the cat is called Max"
+    assert [m["role"] for m in client.get("/api/conversations/c-sam").json()] == ["user", "assistant"]
+    # another user's conversation (or a made-up id) is invisible
+    rt = client.app.state.rt
+    rt.store.add_message("c-other", "user", "secret", "web:999")
+    assert client.get("/api/conversations/c-other").status_code == 404
+    assert client.delete("/api/conversations/c-other").status_code == 404
+    assert client.delete("/api/conversations/c-sam").json()["deleted"] == 2
+
+
+def test_selftests_and_voice_without_voice(client, monkeypatch):
+    local(client, monkeypatch)
+    client.post("/api/setup", json={"username": "sam", "password": "correct horse battery"})
+    names = [t["name"] for t in client.get("/api/tests").json()]
+    assert {"model", "voice", "tools", "devices", "speakers"} <= set(names)
+    assert client.post("/api/tests/database").json()["status"] == "pass"
+    assert client.post("/api/tests/memory").json()["status"] == "pass"
+    assert client.post("/api/tests/model").json()["status"] == "fail"  # no model server in tests: honest
+    assert client.post("/api/tests/voice").json()["status"] == "fail"
+    assert client.post("/api/tests/nope").status_code == 404
+    assert client.post("/api/voice/speak", json={"text": "hi"}).status_code == 503
+    assert client.get("/api/notes").json() == []  # self-tests cleaned up after themselves
+
+
+def test_connection_code_roundtrip():
+    from app.api.appcli import make_code, read_code
+
+    fp = "sha256:" + "ab" * 32
+    code = make_code("https://51.79.124.195:8000", fp)
+    assert code.startswith("JARVIS1-") and read_code(code) == {"u": "https://51.79.124.195:8000", "f": fp}
+
+
+def test_read_audio_accepts_wav_and_raw():
+    import io
+    import wave
+
+    from app.api.app import _read_audio, _wav
+
+    pcm = b"\x01\x00" * 16000
+    assert _read_audio(_wav(pcm, 22050)) == (pcm, 22050)
+    assert _read_audio(pcm + b"\x00") == (pcm, 16000)
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(2)
+        wf.setsampwidth(2)
+        wf.setframerate(16000)
+        wf.writeframes(b"\x01\x00\x02\x00" * 100)
+    assert _read_audio(buf.getvalue()) == (b"\x01\x00" * 100, 16000)

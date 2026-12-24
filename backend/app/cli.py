@@ -2,6 +2,8 @@
 
   ./jarvis chat                 talk to JARVIS in the terminal
   ./jarvis serve                run the brain (web page + API + speaker link); ./start.sh runs it in background
+  ./jarvis app enable           let the desktop app on your laptop connect (prints a connection code)
+  ./jarvis model setup          find the AI model on this machine (Ollama / LM Studio), test it, use it
   ./jarvis admin create NAME    create a login for the web page
   ./jarvis satellites ...       pair Raspberry Pi speakers/microphones
   ./jarvis keys                 easy API key setup (interactive)
@@ -94,6 +96,14 @@ def _main(argv: list[str] | None = None) -> int:
         from app.brain.cli import chat
 
         return chat(rest)
+    if cmd == "app":
+        from app.api.appcli import main as app_main
+
+        return app_main(rest)
+    if cmd == "model":
+        from app.brain.modelcli import main as model_main
+
+        return model_main(rest)
     if cmd == "admin":
         from app.brain.cli import admin
 

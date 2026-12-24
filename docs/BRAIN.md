@@ -42,6 +42,10 @@ Tips for speed:
   question plausibly needs, because reading them costs time on a CPU.
 - On CPU, prompt reading runs at about 70 words/s here. Long histories make answers slower; JARVIS keeps only the last 6 messages.
 
+**Already running the model in LM Studio** (`ibm-granite/granite-4.0-h-tiny` is the same model)?
+Run `./jarvis model setup`: it finds LM Studio or Ollama on this machine, tests speed and tool
+calling, and saves the settings. `./jarvis model test` re-checks it any time.
+
 Other models: set `JARVIS_MODEL=` in `.env`, then `ollama pull <model>` and restart.
 `qwen3:4b-instruct` is smaller but was slower here (6.7 words/s). Avoid "thinking" models for voice.
 Using llama.cpp instead of Ollama: `LLM_BACKEND=openai` and `LLM_BASE_URL=http://127.0.0.1:8080/v1`.
@@ -51,6 +55,7 @@ Using llama.cpp instead of Ollama: `LLM_BACKEND=openai` and `LLM_BASE_URL=http:/
 |---|---|
 | Terminal | `./jarvis chat` (or `./jarvis chat "what time is it"` for one question) |
 | Browser | `./start.sh` prints the address. From your PC: `ssh -L 8000:127.0.0.1:8000 you@server`, then open http://127.0.0.1:8000 |
+| Laptop app | see [DESKTOP_APP.md](DESKTOP_APP.md) |
 | Rooms | Raspberry Pis, see [SATELLITE.md](SATELLITE.md) |
 
 **Web login:** the first account is created by the installer, with `./jarvis admin create NAME`,
@@ -82,4 +87,8 @@ All endpoints need a login (cookie, or `Authorization: Bearer <token>` from `/ap
 | `GET /api/audit` | every tool call: who, what, allowed/denied, result |
 | `GET /api/tools` | the tools and their permission level |
 | `POST /api/say` `{text, room?}` | speak a message on one room's Pi, or all of them |
+| `GET /api/conversations`, `GET`/`DELETE /api/conversations/{id}` | your saved chats |
+| `POST /api/voice/transcribe` (WAV body) | speech to text |
+| `POST /api/voice/speak` `{text}` | text to speech, returns WAV |
+| `GET /api/tests`, `POST /api/tests/{name}` | the self-tests the desktop app runs |
 | `GET /api/health` | no login; for monitoring |

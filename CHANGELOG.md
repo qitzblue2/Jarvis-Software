@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 — 2026-12-24 — desktop app + VPS
+- Desktop app (Electron) for Windows, macOS and Linux: streaming chat with saved conversations, push-to-talk and spoken replies, a tests tab, live status, notes and audit log. Talks to the server over HTTPS pinned to the server's certificate (connection code). GitHub Actions builds the downloads.
+- `./jarvis model setup|test|list`: finds LM Studio, Ollama or llama.cpp on the machine, tests speed and tool calling, saves the settings.
+- `./jarvis app enable|code|disable`: HTTPS access for the app with a one-line connection code.
+- API: conversations, speech-to-text, text-to-speech, self-tests (`/api/tests`).
+- OpenAI-compatible backend (LM Studio) now reports speed and checks that the model is loaded.
+
 ## 0.3.0 — 2026-12-24 — the brain
 - Brain: fast-path router (no AI needed for timers, time, lights, maths, notes, weather), granite4 via Ollama (or any OpenAI-compatible server), permissioned tool registry with confirmations and audit log, honesty guards.
 - Tools: time, calculator, timers, notes/memory, device commands, announcements, weather, server status.

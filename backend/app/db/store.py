@@ -137,6 +137,33 @@ class Store:
                              .order_by(Message.id.desc()).limit(limit)).all()
         return list(reversed(rows))
 
+    def conversations(self, source: str, limit: int = 50) -> list[dict[str, Any]]:
+        """Recent conversations of one user/source: id, title (first question), last activity."""
+        with self.session() as s:
+            rows = s.execute(select(Message.conversation_id, func.max(Message.id), func.max(Message.created_at),
+                                    func.count(Message.id))
+                             .where(Message.source == source).group_by(Message.conversation_id)
+                             .order_by(func.max(Message.id).desc()).limit(limit)).all()
+            out: list[dict[str, Any]] = []
+            for conv, _last_id, last_at, n in rows:
+                first = s.scalars(select(Message.content).where(Message.conversation_id == conv,
+                                                                Message.role == "user")
+                                  .order_by(Message.id).limit(1)).first() or ""
+                out.append({"id": conv, "title": first[:80],
+                            "updated_at": last_at.isoformat() if last_at else None, "questions": n})
+        return out
+
+    def conversation_owner(self, conversation_id: str) -> str | None:
+        with self.session() as s:
+            return s.scalars(select(Message.source).where(Message.conversation_id == conversation_id,
+                                                         Message.role == "user").limit(1)).first()
+
+    def delete_conversation(self, conversation_id: str) -> int:
+        with self.session() as s:
+            res = s.execute(delete(Message).where(Message.conversation_id == conversation_id))
+            s.commit()
+            return int(getattr(res, "rowcount", 0) or 0)
+
     # ---------- notes (long-term memory) ----------
     def add_note(self, text: str) -> Note:
         with self.session() as s:

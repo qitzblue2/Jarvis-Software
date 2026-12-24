@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src blob:; connect-src 'none'">
+<title>JARVIS</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- connect screen -->
+<section id="connect" class="screen hidden">
+  <form id="connect-form" class="card">
+    <div class="brand big">J.A.R.V.I.S.</div>
+    <p class="muted">Connect to your JARVIS server. On the server run
+      <code>./jarvis app enable</code> and paste the code it prints.</p>
+    <label>Connection code
+      <textarea id="c-code" rows="3" placeholder="JARVIS1-…" spellcheck="false"></textarea></label>
+    <label>Username <input id="c-user" autocomplete="username" spellcheck="false"></label>
+    <label>Password <input id="c-pass" type="password" autocomplete="current-password"></label>
+    <button id="c-btn" type="submit" class="primary">Connect</button>
+    <p id="c-err" class="error"></p>
+    <p class="muted small">No login yet? On the server: <code>./jarvis admin create YOURNAME</code></p>
+  </form>
+</section>
+
+<!-- main app -->
+<section id="main" class="hidden">
+  <aside id="sidebar">
+    <div class="brand">J.A.R.V.I.S.</div>
+    <button id="new-chat" class="primary wide">+ New chat</button>
+    <div id="conv-list" class="conv-list"></div>
+    <nav>
+      <button data-view="chat" class="nav active">💬 Chat</button>
+      <button data-view="tests" class="nav">🧪 Tests</button>
+      <button data-view="status" class="nav">📊 Status</button>
+      <button data-view="settings" class="nav">⚙ Settings</button>
+    </nav>
+    <div id="srv-line" class="muted small"></div>
+  </aside>
+
+  <main>
+    <!-- chat -->
+    <section id="view-chat" class="view">
+      <div id="messages"></div>
+      <div id="composer">
+        <button id="mic" class="icon" title="Talk: click to start, click again to send (or hold Space while the box is empty)">🎤</button>
+        <textarea id="input" rows="1" placeholder="Message JARVIS…  (Enter to send, Shift+Enter for a new line)"></textarea>
+        <button id="speak-toggle" class="icon" title="Speak JARVIS's replies out loud">🔇</button>
+        <button id="send" class="primary">Send</button>
+      </div>
+      <div id="mic-status" class="muted small"></div>
+    </section>
+
+    <!-- tests -->
+    <section id="view-tests" class="view hidden">
+      <header class="view-head"><h2>Tests</h2>
+        <button id="run-all" class="primary">Run all tests</button></header>
+      <p class="muted">Each test runs on your server against the real model, voice, database and devices.
+        Nothing is changed permanently.</p>
+      <div id="tests-summary"></div>
+      <div id="tests" class="grid"></div>
+      <h3>Interactive checks</h3>
+      <div class="grid">
+        <div class="card">
+          <h4>Blink a device</h4>
+          <p class="muted small">Turns the LED of a paired ESP32 (or simulator) on, then off.</p>
+          <div class="row"><select id="dev-select"></select><button id="dev-test">Blink</button></div>
+          <pre id="dev-out" class="out"></pre>
+        </div>
+        <div class="card">
+          <h4>Speak in a room</h4>
+          <p class="muted small">Plays a message on a Raspberry Pi speaker.</p>
+          <div class="row"><select id="room-select"><option value="">all rooms</option></select>
+            <input id="say-text" value="This is a test from the JARVIS app."><button id="say-btn">Speak</button></div>
+          <pre id="say-out" class="out"></pre>
+        </div>
+        <div class="card">
+          <h4>Microphone → text</h4>
+          <p class="muted small">Record a few seconds and see what the server hears (nothing is sent to JARVIS).</p>
+          <div class="row"><button id="mic-test">🎤 Record 4 seconds</button></div>
+          <pre id="mic-out" class="out"></pre>
+        </div>
+        <div class="card">
+          <h4>Text → voice</h4>
+          <p class="muted small">The server speaks this sentence on your laptop.</p>
+          <div class="row"><input id="tts-text" value="Good evening. All systems are running."><button id="tts-btn">Play</button></div>
+          <pre id="tts-out" class="out"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- status -->
+    <section id="view-status" class="view hidden">
+      <header class="view-head"><h2>Status</h2><span id="status-time" class="muted small"></span></header>
+      <div id="status-cards" class="grid"></div>
+      <div class="grid two">
+        <div class="card"><h4>Rooms (Raspberry Pis)</h4><div id="st-rooms"></div></div>
+        <div class="card"><h4>Devices</h4><div id="st-devices"></div></div>
+        <div class="card"><h4>Timers</h4><div id="st-timers"></div></div>
+        <div class="card"><h4>Memory (notes)</h4><div id="st-notes"></div></div>
+      </div>
+      <div class="card"><h4>Audit log: every action JARVIS took or refused</h4>
+        <table id="st-audit"><thead><tr><th>Time</th><th>From</th><th>Tool</th><th>Decision</th><th>Result</th></tr></thead><tbody></tbody></table>
+      </div>
+    </section>
+
+    <!-- settings -->
+    <section id="view-settings" class="view hidden">
+      <header class="view-head"><h2>Settings</h2></header>
+      <div class="card">
+        <h4>Server</h4>
+        <div id="set-server" class="kv"></div>
+        <button id="logout">Disconnect &amp; log out</button>
+      </div>
+      <div class="card">
+        <h4>Voice</h4>
+        <label class="check"><input type="checkbox" id="set-speak"> Speak replies out loud</label>
+        <label class="check"><input type="checkbox" id="set-autosend" checked> Send what I said automatically</label>
+        <label>Microphone <select id="set-mic"></select></label>
+      </div>
+      <div class="card">
+        <h4>About</h4>
+        <p class="muted small">JARVIS desktop app. Your conversations stay between this laptop and your own
+          server; the connection is encrypted and only trusts your server's certificate.</p>
+      </div>
+    </section>
+  </main>
+</section>
+
+<script src="markdown.js"></script>
+<script src="audio.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

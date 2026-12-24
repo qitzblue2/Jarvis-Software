@@ -1,6 +1,18 @@
 # Build status
 
-_Last updated: 2026-12-24. Phase "the brain" (v0.3.0)._
+_Last updated: 2026-12-24. Phase "desktop app + VPS" (v0.4.0)._
+
+## Phase "desktop app + VPS": done and tested in the build environment
+| Area | Status | How it was verified |
+|---|---|---|
+| `./jarvis model setup/test/list` | ✅ | found Ollama + granite4, measured 16.7 tok/s, tool call ok, saved .env; OpenAI-compatible path (what LM Studio speaks) tested against Ollama's /v1 API: 14.3 tok/s, tool call ok. **Real LM Studio not run here** |
+| HTTPS for the app (`./jarvis app enable/code`) | ✅ | real server on HTTPS with the self-signed certificate; start.sh health check over HTTPS |
+| New API: conversations, speech-to-text, text-to-speech, self-tests | ✅ | 4 new tests + curl against the real server: transcription of a spoken WAV, speech WAV returned, other users' chats invisible (404) |
+| Self-tests | ✅ | all 9 run against the real server: 8 pass, "room speakers" correctly reports no Pi connected |
+| Desktop app (Electron 45) | ✅ on Linux | driven end to end with Playwright on a virtual display: wrong certificate refused before the password is sent, wrong password refused, connect, chat (fast path + granite 12.5–14 tok/s), memory, saved chats reopen, **microphone path** (a WAV fed in as the mic: transcribed and answered), all tests, device blink acked, voice playback, status, still logged in after restart. Bug found and fixed: a mistyped code left a cached "bad certificate" verdict that blocked the correct code |
+| Windows build | ⚠️ built, **not run on Windows** | `JARVIS-0.4.0-win.zip` (portable, 141 MB) built here; the installer `.exe` needs Wine, so GitHub Actions builds it on a Windows runner (workflow added; **not observed running**: the Actions API isn't reachable from the build environment) |
+
+Test totals: **89 backend tests + 4 app tests passing**.
 
 ## Phase "the brain": done and tested in the build environment
 (4 CPU threads Xeon 2.6 GHz, 15 GB RAM, **no GPU, no microphone, no speakers, no Docker daemon**;

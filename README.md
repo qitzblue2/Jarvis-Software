@@ -13,6 +13,7 @@ deliberately turn on an optional cloud service.
 | App | Command | What it does |
 |---|---|---|
 | **The brain** | `./start.sh`, then `./jarvis chat` or the web page | Local AI (granite4, ~15 words/s on CPU) with timers, notes/memory, device control, announcements, weather. Every action is checked and logged |
+| **Desktop app** | `desktop/` (download from GitHub Actions) | Chat with JARVIS like a normal AI assistant from your laptop, talk to it, and run every test, over an encrypted link |
 | **Room speakers** | `./jarvis satellites pair kitchen` + `satellite/` on a Pi | "Hey Jarvis" on Raspberry Pis around the house, over an encrypted link that works on your LAN **and** with a VPS |
 | Installer | `./install.sh` | Detects your hardware, asks before every change, sets everything up |
 | Doctor | `./doctor.sh` | Health check: OS, GPU/driver/CUDA, Ollama, DB, MQTT, ports, config |
@@ -69,6 +70,7 @@ asks before installing anything. It writes a log to `logs/install-*.log`. Then:
 | Test every app step by step | [docs/TESTING_THE_APPS.md](docs/TESTING_THE_APPS.md) |
 | The brain: model, tools, web login, API | [docs/BRAIN.md](docs/BRAIN.md) |
 | Raspberry Pi speakers & mics (home server or VPS) | [docs/SATELLITE.md](docs/SATELLITE.md) |
+| JARVIS on a VPS + the laptop app | [docs/DESKTOP_APP.md](docs/DESKTOP_APP.md) |
 | Install, GPU drivers, uninstall | [docs/INSTALL.md](docs/INSTALL.md) |
 | API keys | [docs/API_KEYS.md](docs/API_KEYS.md) |
 | Voice, wake word & custom voice training | [docs/VOICE.md](docs/VOICE.md) |

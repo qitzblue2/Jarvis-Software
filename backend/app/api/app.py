@@ -35,6 +35,14 @@ class ChatIn(BaseModel):
     conversation_id: str = Field(default="", max_length=64)
 
 
+class SpeakIn(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class TestIn(BaseModel):
+    device: str = Field(default="", max_length=64)
+
+
 class SayIn(BaseModel):
     text: str = Field(min_length=1, max_length=300)
     room: str = Field(default="", max_length=64)
@@ -200,7 +208,113 @@ def create_app(settings: Settings | None = None, satellites: bool = True, voice:
         reached = await r.satellites.announce(body.text, body.room or None)
         return {"ok": bool(reached), "rooms": reached}
 
+    # ---------- conversations (chat history for the app) ----------
+    @app.get("/api/conversations")
+    async def conversations(request: Request, uid: int = Depends(auth.current_user_id)) -> list[dict[str, Any]]:
+        return await asyncio.to_thread(rt(request).store.conversations, f"web:{uid}")
+
+    async def _own(request: Request, uid: int, conv: str) -> None:
+        owner = await asyncio.to_thread(rt(request).store.conversation_owner, conv)
+        if owner != f"web:{uid}":
+            raise HTTPException(404, "no such conversation")
+
+    @app.get("/api/conversations/{conv}")
+    async def conversation(conv: str, request: Request, uid: int = Depends(auth.current_user_id)
+                           ) -> list[dict[str, Any]]:
+        await _own(request, uid, conv)
+        rows = await asyncio.to_thread(rt(request).store.history, conv, 500)
+        return [{"role": m.role, "content": m.content, "route": m.route, "created_at": m.created_at.isoformat()}
+                for m in rows]
+
+    @app.delete("/api/conversations/{conv}")
+    async def delete_conversation(conv: str, request: Request, uid: int = Depends(auth.current_user_id)
+                                  ) -> dict[str, Any]:
+        await _own(request, uid, conv)
+        n = await asyncio.to_thread(rt(request).store.delete_conversation, conv)
+        return {"ok": True, "deleted": n}
+
+    # ---------- voice for the app (push-to-talk + spoken replies) ----------
+    def _voice(request: Request) -> Any:
+        v = rt(request).voice
+        if v is None:
+            raise HTTPException(503, "voice is turned off on the server")
+        if v.loaded.is_set() and not v.available:
+            raise HTTPException(503, f"voice unavailable: {v.error}")
+        return v
+
+    @app.post("/api/voice/transcribe")
+    async def transcribe(request: Request, _uid: int = Depends(auth.current_user_id)) -> dict[str, Any]:
+        v = _voice(request)
+        body = await request.body()
+        if len(body) > 3 * 2**20:
+            raise HTTPException(413, "recording too long (max about 60 seconds)")
+        pcm, sr = _read_audio(body)
+        if len(pcm) < 3200:
+            return {"text": "", "ms": 0}
+        await asyncio.wait_for(v.loaded.wait(), timeout=120)
+        text, ms = await v.transcribe(pcm, sr)
+        return {"text": text, "ms": ms}
+
+    @app.post("/api/voice/speak")
+    async def speak(body: SpeakIn, request: Request, _uid: int = Depends(auth.current_user_id)) -> Response:
+        from app.brain.brain import speakable
+
+        v = _voice(request)
+        await asyncio.wait_for(v.loaded.wait(), timeout=120)
+        pcm, rate = await v.synthesize(speakable(body.text))
+        return Response(_wav(pcm, rate), media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+    # ---------- self-tests ----------
+    @app.get("/api/tests")
+    async def tests_list(_uid: int = Depends(auth.current_user_id)) -> list[dict[str, str]]:
+        from . import selftest
+
+        return [{"name": k, "title": t, "description": d} for k, (t, d) in selftest.TESTS.items()]
+
+    @app.post("/api/tests/{name}")
+    async def tests_run(name: str, request: Request, body: TestIn | None = None,
+                        _uid: int = Depends(auth.current_user_id)) -> dict[str, Any]:
+        from . import selftest
+
+        if name not in selftest.TESTS:
+            raise HTTPException(404, "no such test")
+        return await selftest.run(name, rt(request), (body.device if body else ""))
+
     return app
+
+
+def _read_audio(body: bytes) -> tuple[bytes, int]:
+    """WAV (any rate, mono/stereo 16-bit) or raw 16 kHz 16-bit mono PCM."""
+    import io
+    import wave
+
+    if body[:4] == b"RIFF":
+        try:
+            with wave.open(io.BytesIO(body)) as wf:
+                if wf.getsampwidth() != 2:
+                    raise HTTPException(400, "WAV must be 16-bit")
+                frames = wf.readframes(wf.getnframes())
+                if wf.getnchannels() == 2:
+                    import numpy as np
+
+                    frames = np.frombuffer(frames, dtype=np.int16)[::2].tobytes()
+                return frames, wf.getframerate()
+        except wave.Error as exc:
+            raise HTTPException(400, f"bad WAV file: {exc}") from exc
+    return body[: len(body) // 2 * 2], 16000
+
+
+def _wav(pcm: bytes, rate: int) -> bytes:
+    import io
+    import wave
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(rate)
+        wf.writeframes(pcm)
+    return buf.getvalue()
 
 
 def _set_cookie(response: Response, token: str, request: Request) -> None:

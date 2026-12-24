@@ -35,12 +35,13 @@ else
   echo $! > $PIDFILE
   HOST="$(env_get JARVIS_API_HOST)"; HOST="${HOST:-127.0.0.1}"; [[ $HOST == 0.0.0.0 ]] && HOST=127.0.0.1
   PORT="$(env_get JARVIS_API_PORT)"; PORT="${PORT:-8000}"
+  SCHEME=http; [[ "$(env_get JARVIS_API_TLS)" == true ]] && SCHEME=https
   for _ in $(seq 1 60); do
-    curl -fsS --max-time 2 "http://$HOST:$PORT/api/health" >/dev/null 2>&1 && break
+    curl -kfsS --max-time 2 "$SCHEME://$HOST:$PORT/api/health" >/dev/null 2>&1 && break
     kill -0 "$(cat $PIDFILE)" 2>/dev/null || break
     sleep 1
   done
-  if curl -fsS --max-time 2 "http://$HOST:$PORT/api/health" >/dev/null 2>&1; then
+  if curl -kfsS --max-time 2 "$SCHEME://$HOST:$PORT/api/health" >/dev/null 2>&1; then
     ok "JARVIS brain is up (pid $(cat $PIDFILE)). Log: logs/jarvis.log"
   else
     err "The brain didn't start. Last lines of logs/jarvis.log:"; tail -n 15 logs/jarvis.log >&2; rm -f $PIDFILE; exit 1
@@ -57,6 +58,9 @@ echo "    in this terminal:   ./jarvis chat"
 if [[ $API_HOST == 127.0.0.1 || $API_HOST == localhost ]]; then
   echo "    in your browser:    from your PC run   ssh -L $PORT:127.0.0.1:$PORT $(whoami)@$(hostname -I 2>/dev/null | awk '{print $1}')"
   echo "                        then open          http://127.0.0.1:$PORT"
+elif [[ "$(env_get JARVIS_API_TLS)" == true ]]; then
+  echo "    desktop app:        ./jarvis app code   (paste the code into the app on your laptop)"
+  echo "    in your browser:    https://$(hostname -I 2>/dev/null | awk '{print $1}'):$PORT  (certificate warning is expected)"
 else
   echo "    in your browser:    http://$(hostname -I 2>/dev/null | awk '{print $1}'):$PORT"
 fi

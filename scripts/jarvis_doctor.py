@@ -34,8 +34,11 @@ def run(cmd: list[str], timeout: float = 8) -> tuple[int, str]:
 
 
 def http_json(url: str, timeout: float = 3) -> dict | None:
+    import ssl
+
+    ctx = ssl._create_unverified_context() if url.startswith("https://127.0.0.1") else None  # own local server
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as r:  # noqa: S310 - local URLs only
+        with urllib.request.urlopen(url, timeout=timeout, context=ctx) as r:  # noqa: S310 - local URLs only
             return json.loads(r.read() or b"{}")
     except Exception:
         return None
@@ -169,7 +172,8 @@ def services() -> None:
     add("services", "MQTT broker", OK if port_open(mq) else WARN, f"port {mq} {'open' if port_open(mq) else 'closed'}",
         "" if port_open(mq) else "./start.sh starts it (Docker)")
     api = int(env.get("JARVIS_API_PORT", 8000))
-    h = http_json(f"http://127.0.0.1:{api}/api/health")
+    scheme = "https" if env.get("JARVIS_API_TLS", "false").lower() == "true" else "http"
+    h = http_json(f"{scheme}://127.0.0.1:{api}/api/health")
     add("services", "JARVIS brain", OK if h else WARN, "running" if h else "not running",
         "" if h else "./start.sh (log: logs/jarvis.log)")
     sp = int(env.get("SATELLITE_PORT", 7443))
@@ -201,8 +205,10 @@ def config() -> None:
         add("config", k, OK if env.get(k) else FAIL, "set" if env.get(k) else "empty",
             "" if env.get(k) else "./jarvis secrets init")
     host = env.get("JARVIS_API_HOST", "127.0.0.1")
-    add("config", "API bind", OK if host in ("127.0.0.1", "localhost") else WARN, host,
-        "" if host in ("127.0.0.1", "localhost") else "exposed beyond this machine - make sure auth/TLS are set up")
+    tls_on = env.get("JARVIS_API_TLS", "false").lower() == "true"
+    local = host in ("127.0.0.1", "localhost")
+    add("config", "API bind", OK if local or tls_on else WARN, host + (" (HTTPS)" if tls_on else ""),
+        "" if local or tls_on else "reachable from the network WITHOUT encryption: ./jarvis app enable")
     add("config", "Cloud AI", OK if env.get("JARVIS_CLOUD_ENABLED", "false") != "true" else INFO,
         "disabled" if env.get("JARVIS_CLOUD_ENABLED", "false") != "true" else "ENABLED (opt-in)")
     pw = ROOT / "config" / "mosquitto" / "passwd"

@@ -113,8 +113,13 @@ class LLMClient:
                 return {"ok": r.status_code == 200 and present, "reachable": r.status_code == 200,
                         "model_present": present, "ms": round((time.perf_counter() - t0) * 1000)}
             r = await self._client.get(f"{self.base}/models", headers=self._headers(), timeout=5)
-            return {"ok": r.status_code == 200, "reachable": r.status_code == 200, "model_present": None,
-                    "ms": round((time.perf_counter() - t0) * 1000)}
+            ids = [m.get("id", "") for m in r.json().get("data", [])] if r.status_code == 200 else []
+            present = self.model in ids
+            out: dict[str, Any] = {"ok": r.status_code == 200 and present, "reachable": r.status_code == 200,
+                                   "model_present": present, "ms": round((time.perf_counter() - t0) * 1000)}
+            if r.status_code == 200 and not present:
+                out["error"] = f"model '{self.model}' not loaded; server has: {', '.join(ids) or 'none'}"
+            return out
         except httpx.HTTPError as exc:
             return {"ok": False, "reachable": False, "error": str(exc)}
 
@@ -188,10 +193,14 @@ class LLMClient:
     async def _chat_openai(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None
                            ) -> AsyncIterator[LLMEvent]:
         body: dict[str, Any] = {"model": self.model, "messages": _to_openai(messages), "stream": True,
-                                "max_tokens": self.s.llm_max_reply_tokens, "temperature": 0.4}
+                                "max_tokens": self.s.llm_max_reply_tokens, "temperature": 0.4,
+                                "stream_options": {"include_usage": True}}
         if tools:
             body["tools"] = tools
         parts: dict[int, dict[str, Any]] = {}
+        usage: dict[str, Any] = {}
+        chunks = 0
+        first: float | None = None
         try:
             async with self._client.stream("POST", f"{self.base}/chat/completions", json=body,
                                            headers=self._headers()) as r:
@@ -204,8 +213,13 @@ class LLMClient:
                     data = line[5:].strip()
                     if data == "[DONE]":
                         break
-                    choice = (json.loads(data).get("choices") or [{}])[0]
+                    obj = json.loads(data)
+                    usage = obj.get("usage") or usage
+                    choice = (obj.get("choices") or [{}])[0]
                     delta = choice.get("delta") or {}
+                    if delta.get("content") or delta.get("tool_calls"):
+                        chunks += 1
+                        first = first or time.perf_counter()
                     if delta.get("content"):
                         yield LLMEvent("text", text=delta["content"])
                     for tc in delta.get("tool_calls") or []:
@@ -221,7 +235,10 @@ class LLMClient:
         if parts:
             yield LLMEvent("tool_calls", tool_calls=[ToolCall(p["name"], _parse_args(p["args"]), p["id"])
                                                     for _, p in sorted(parts.items())])
-        yield LLMEvent("done")
+        tokens = int(usage.get("completion_tokens") or chunks)
+        secs = time.perf_counter() - first if first else 0
+        yield LLMEvent("done", stats={"tokens": tokens, "prompt_tokens": usage.get("prompt_tokens"),
+                                      "tok_s": round(tokens / secs, 1) if secs > 0.05 and tokens > 1 else None})
 
 
 def _to_openai(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
