@@ -169,8 +169,16 @@ if [[ "$MODE" != "demo" ]]; then
       else curl -fsSL https://ollama.com/install.sh -o /tmp/ollama-install.sh && sh /tmp/ollama-install.sh; rm -f /tmp/ollama-install.sh; fi
     fi
   fi
-  MODEL="$(env_get JARVIS_MODEL)"; MODEL="${MODEL:-qwen3:8b}"
-  if have ollama && ask "Download the chat model $MODEL now? (~5 GB, can take a while)" y; then
+  MODEL="$(env_get JARVIS_MODEL)"; MODEL="${MODEL:-granite4:7b-a1b-h}"
+  REC="granite4:7b-a1b-h"
+  if [[ "$MODEL" != "$REC" ]]; then
+    echo "Your chat model is $MODEL. Recommended for CPU servers: $REC (4.2 GB, ~15 words/s on a 6-core CPU)."
+    if ask "Switch to $REC?" y; then
+      MODEL="$REC"
+      [[ $DRY_RUN == 1 ]] || .venv/bin/python -c "import sys; sys.path.insert(0,'backend'); from app.core.envfile import EnvFile; EnvFile().update({'JARVIS_MODEL': '$REC'})"
+    fi
+  fi
+  if have ollama && ask "Download the chat model $MODEL now? (~4-5 GB, can take a while)" y; then
     run ollama pull "$MODEL" || warn "Model download failed - retry later with: ollama pull $MODEL"
   fi
 fi
@@ -185,16 +193,46 @@ if [[ $WANT_VISION == 1 ]] && ask "Download the YOLOX-nano detection model? (4 M
   run ./jarvis vision download-model yolox_nano
 fi
 
-# ---------------- 9. done ----------------
+# ---------------- 9. brain: your name, web login, Raspberry Pi link ----------------
+if [[ $DRY_RUN == 0 && -t 0 ]]; then
+  echo
+  say "Personal settings (press Enter to skip any)"
+  read -r -p "  What should JARVIS call you? " UNAME || true
+  read -r -p "  Your city for weather, e.g. Amsterdam,NL: " ULOC || true
+  SAT_BIND="$(env_get SATELLITE_BIND)"; SAT_BIND="${SAT_BIND:-127.0.0.1}"
+  echo "  Raspberry Pi speakers/microphones connect to this server on port 7443 (encrypted, one secret per Pi)."
+  if ask "  Will Raspberry Pis connect to this server? (opens the link on all network interfaces)" y; then
+    SAT_BIND=0.0.0.0
+    echo "  ${D}If this server has a firewall (ufw, or a VPS provider panel), allow TCP 7443 yourself - this installer never changes firewalls.${N}"
+  fi
+  .venv/bin/python - "$UNAME" "$ULOC" "$SAT_BIND" <<'PY'
+import sys
+sys.path.insert(0, "backend")
+from app.core.envfile import EnvFile
+name, loc, bind = sys.argv[1:4]
+upd = {"SATELLITE_BIND": bind}
+if name.strip():
+    upd["JARVIS_USER_NAME"] = name.strip()
+if loc.strip():
+    upd["JARVIS_LOCATION"] = loc.strip()
+EnvFile().update(upd)
+PY
+  if ask "  Create your login for the JARVIS web page now?" y; then
+    read -r -p "  Username: " WUSER || true
+    [[ -n "${WUSER:-}" ]] && { ./jarvis admin create "$WUSER" || warn "Skipped - later: ./jarvis admin create NAME"; }
+  fi
+fi
+
+# ---------------- 10. done ----------------
 echo
 ok "Install finished. Next steps:"
 cat <<NEXT
   ./doctor.sh                         check everything
-  ./start.sh                          start database + MQTT broker
+  ./start.sh                          start JARVIS (brain, web page, Pi link, MQTT broker)
+  ./jarvis chat                       talk to JARVIS in the terminal
+  ./jarvis satellites pair kitchen    connect a Raspberry Pi (see docs/SATELLITE.md)
   ./jarvis keys                       (optional) add API keys - nothing needs one
   ./jarvis devices pair demo --type esp32_status_panel
-  ./jarvis simulate demo              fake ESP32 for testing
-  ./jarvis voice roundtrip "Hello"    test speech
 NEXT
 [[ "$GPU" == "none" ]] && echo "  GPU drivers: see docs/INSTALL.md#gpu (needs a reboot - not done automatically)"
 echo "${D}Full log: $LOG${N}"

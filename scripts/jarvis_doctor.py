@@ -148,7 +148,7 @@ def services() -> None:
         add("services", "Ollama", WARN, f"not responding at {url}", hint)
     else:
         models = [m["name"] for m in tags.get("models", [])]
-        want = env.get("JARVIS_MODEL", "qwen3:8b")
+        want = env.get("JARVIS_MODEL", "granite4:7b-a1b-h")
         has = any(m == want or m.startswith(want + ":") or m == want + ":latest" for m in models)
         add("services", "Ollama", OK, f"{len(models)} model(s): {', '.join(models) or 'none'}")
         add("services", "Chat model", OK if has else WARN, want, "" if has else f"Download: ollama pull {want}")
@@ -157,16 +157,27 @@ def services() -> None:
             vram, size = m.get("size_vram", 0), m.get("size", 1)
             add("services", f"Loaded: {m.get('name')}", INFO, f"{100 * vram / max(size, 1):.0f}% on GPU "
                 f"({vram / 1e9:.1f} GB VRAM)")
-    pg = int(env.get("POSTGRES_PORT", 5432))
-    add("services", "PostgreSQL", OK if port_open(pg) else WARN, f"port {pg} {'open' if port_open(pg) else 'closed'}",
-        "" if port_open(pg) else "./start.sh starts it (Docker)")
+    db_url = env.get("DATABASE_URL", "")
+    if db_url.startswith("postgresql"):
+        pg = int(env.get("POSTGRES_PORT", 5432))
+        up = port_open(pg)
+        add("services", "PostgreSQL", OK if up else WARN, f"port {pg} {'open' if up else 'closed'}",
+            "" if up else "./start.sh starts it (Docker)")
+    else:
+        add("services", "Database", OK, "SQLite file data/jarvis.db")
     mq = int(env.get("MQTT_PORT", 1883))
     add("services", "MQTT broker", OK if port_open(mq) else WARN, f"port {mq} {'open' if port_open(mq) else 'closed'}",
         "" if port_open(mq) else "./start.sh starts it (Docker)")
     api = int(env.get("JARVIS_API_PORT", 8000))
     h = http_json(f"http://127.0.0.1:{api}/api/health")
-    add("services", "JARVIS API", OK if h else INFO, "healthy" if h else "not running",
-        "" if h else "the backend/dashboard arrives in the next build phase")
+    add("services", "JARVIS brain", OK if h else WARN, "running" if h else "not running",
+        "" if h else "./start.sh (log: logs/jarvis.log)")
+    sp = int(env.get("SATELLITE_PORT", 7443))
+    sb = env.get("SATELLITE_BIND", "127.0.0.1")
+    if h:
+        add("services", "Raspberry Pi link", OK if port_open(sp) else WARN,
+            f"port {sp} on {sb}" + (" (this machine only)" if sb in ("127.0.0.1", "localhost") else ""),
+            "set SATELLITE_BIND=0.0.0.0 in .env so Pis can connect" if sb in ("127.0.0.1", "localhost") else "")
     rc, out = run(["docker", "compose", "version"])
     add("services", "Docker Compose", OK if rc == 0 else WARN, out.splitlines()[0] if rc == 0 and out else "not found",
         "" if rc == 0 else "sudo apt install docker.io docker-compose-v2")
@@ -219,7 +230,8 @@ def audio() -> None:
 @check
 def ports() -> None:
     env = read_env()
-    for name, port in (("API", int(env.get("JARVIS_API_PORT", 8000))), ("Dashboard dev", 5173),
+    for name, port in (("API", int(env.get("JARVIS_API_PORT", 8000))),
+                       ("Pi link", int(env.get("SATELLITE_PORT", 7443))),
                        ("PostgreSQL", int(env.get("POSTGRES_PORT", 5432))), ("MQTT", int(env.get("MQTT_PORT", 1883))),
                        ("Ollama", 11434)):
         add("ports", f"{port} ({name})", INFO, "in use" if port_open(port) else "free")
@@ -229,8 +241,11 @@ def ports() -> None:
 def models() -> None:
     d = ROOT / "data"
     ww = d / "wakeword" / "hey_jarvis.onnx"
-    add("models", "Wake word", OK if ww.exists() else INFO, "custom model present" if ww.exists() else "none",
-        "" if ww.exists() else "./jarvis voice train-wakeword (push-to-talk works without it)")
+    pre = d / "wakeword" / "pretrained" / "hey_jarvis_v0.1.onnx"
+    detail = "custom model present" if ww.exists() else ("pre-trained (personal use)" if pre.exists() else "none")
+    add("models", "Wake word", OK if ww.exists() or pre.exists() else INFO, detail,
+        "" if ww.exists() or pre.exists() else
+        "./jarvis voice train-wakeword or ./jarvis voice wakeword-pretrained (Pis use push-to-talk without it)")
     voices = sorted(p.stem for p in (d / "voices").glob("*.onnx")) if (d / "voices").exists() else []
     add("models", "Voices", OK if voices else INFO, ", ".join(voices) or "none yet",
         "" if voices else "downloaded automatically on first use")

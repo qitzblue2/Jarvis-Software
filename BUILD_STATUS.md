@@ -1,8 +1,32 @@
 # Build status
 
-_Last updated: 2026-12-21 — phase "standalone apps" (v0.2.0)._
+_Last updated: 2026-12-24. Phase "the brain" (v0.3.0)._
 
-## Done and tested in the build environment
+## Phase "the brain": done and tested in the build environment
+(4 CPU threads Xeon 2.6 GHz, 15 GB RAM, **no GPU, no microphone, no speakers, no Docker daemon**;
+Ollama 0.40 with **granite4:7b-a1b-h**, the real model, not a mock)
+
+| Area | Status | How it was verified |
+|---|---|---|
+| Brain: fast path, tools, permissions, confirmations, audit | ✅ | 24 unit tests, plus real conversations with granite4: maths via the calculator tool, timers, notes recalled in later questions, delete-note confirm/decline, honest failure when a device or weather key is missing |
+| Honesty guards | ✅ | a reply claiming an action without a tool call gets "Correction: I didn't actually do that"; an empty model reply (granite trying a tool it wasn't offered, which Ollama drops silently) is retried without tools; both found with the real model and covered by tests |
+| Speed with granite4 | ✅ measured | 14–20 tok/s generating; plain question 2–3.5 s; one tool call 9–15 s; fast-path answers ~0 s. **Not measured on the i7-8700K or a VPS** |
+| Web API + login | ✅ | 7 tests + curl: setup only from localhost, scrypt hashes, signed expiring tokens, 10 tries per 10 minutes, cross-site POST refused, security headers, streamed chat |
+| Web page | ✅ | driven in headless Chromium: log in, chat (fast path + model), status sidebar (model, DB, MQTT, voice, Pi link, devices, timers) |
+| Database | ✅ | SQLite **and PostgreSQL 16** (real server): migrations, users, notes, history, audit, re-open |
+| Raspberry Pi link (server) | ✅ | 6 tests on real TLS WebSockets: pairing file, token hashes, rotate, wrong-token lockout without locking out the real Pi, voice turn, timer announced in the right room, loudest room wins, barge-in, announcements by room |
+| Raspberry Pi client | ✅ on x86, **not run on a Pi** | installed with its own `install.sh` into a clean venv; real connection to the server: typed question, spoken WAV question (STT → granite → Piper, 5.5 s), fingerprint mismatch refuses to send the secret, wrong token reported; wake-word model sent from server to client, loaded, scored "hey jarvis" 0.99. Live microphone/speaker loop not run (no audio hardware) |
+| `./start.sh` / `./stop.sh` / `./jarvis chat` / `serve` | ✅ | run for real (brain in the background, health check, "already running", clean stop). Docker part not run (no daemon) |
+| Lint / types | ✅ | ruff, mypy (58 files), shellcheck clean |
+
+Test totals: **85 tests passing** (`make test`), including the device tests against a real Mosquitto broker.
+
+### Still open after this phase
+- Run on the real home server (i7-8700K) and a real Raspberry Pi with microphone and speakers.
+- Full React dashboard (the built-in page covers chat + status for now), browser microphone.
+- Vision events into the brain; MQTT over TLS; conversation export/delete in the UI.
+
+## Phase "standalone apps" (v0.2.0): done and tested in the build environment
 (Ubuntu 24.04 container, 4 CPU threads, **no GPU, no microphone, no speakers, no Docker daemon**)
 
 | Area | Status | How it was verified |
@@ -45,7 +69,7 @@ an ordinary sentence → not detected.
 lower. Retrain on your server with `--negatives-dir` (your own room audio) for best results.
 The trained model file is not committed; each user trains their own.
 
-## Not built yet (next phase, waiting for your go)
+## (v0.2.0 notes; superseded where the brain phase above says so)
 - FastAPI backend: auth (Argon2id, sessions, CSRF, rate limits), WebSockets, health/ready endpoints
 - The brain: Ollama adapter with streaming, fast-path router, tool registry and permissions,
   confirmations, audit log
@@ -55,7 +79,6 @@ The trained model file is not committed; each user trains their own.
 - MQTT over TLS
 
 ## Exact next task
-Build Phase 1 of the brain: `backend/app/main.py` (FastAPI), auth and first-run setup, Ollama
-streaming chat, and the fast-path router + tool registry (ported from `prototype/jarvis_core.py`)
-using `DeviceHub` as the device tool. Then add `backend` and `frontend` services to
-docker-compose.yml.
+Run `./install.sh` again on the home server (it offers granite4, the Pi link and the web login),
+`./start.sh`, pair one Raspberry Pi with `./jarvis satellites pair <room>`, and report the measured
+speed and any audio problems. Then: the React dashboard.

@@ -4,14 +4,16 @@ A private, **local-first** personal assistant for your own home server (target: 
 NVIDIA Tesla T4 16 GB, but it runs CPU-only too). Nothing leaves your machine unless you
 deliberately turn on an optional cloud service.
 
-> **Build status:** the standalone *apps* are built and tested (keys, devices, voice, vision,
-> installer, diagnostics, firmware). The **web dashboard and the JARVIS brain** (chat, memory,
-> tools, the AI orchestrator) are the next phase. See [BUILD_STATUS.md](BUILD_STATUS.md).
+> **Build status:** the apps (keys, devices, voice, vision, installer, diagnostics, firmware) and
+> the **JARVIS brain** (chat with tools and memory, a web page, and Raspberry Pi speakers and microphones in
+> every room) are built and tested. The full React dashboard comes next. See [BUILD_STATUS.md](BUILD_STATUS.md).
 
 ## What you can use today
 
 | App | Command | What it does |
 |---|---|---|
+| **The brain** | `./start.sh`, then `./jarvis chat` or the web page | Local AI (granite4, ~15 words/s on CPU) with timers, notes/memory, device control, announcements, weather. Every action is checked and logged |
+| **Room speakers** | `./jarvis satellites pair kitchen` + `satellite/` on a Pi | "Hey Jarvis" on Raspberry Pis around the house, over an encrypted link that works on your LAN **and** with a VPS |
 | Installer | `./install.sh` | Detects your hardware, asks before every change, sets everything up |
 | Doctor | `./doctor.sh` | Health check: OS, GPU/driver/CUDA, Ollama, DB, MQTT, ports, config |
 | API keys | `./jarvis keys` | Menu to add/test/remove optional keys (hidden input, file mode 600) |
@@ -56,7 +58,7 @@ asks before installing anything. It writes a log to `logs/install-*.log`. Then:
 
 - **NVIDIA driver**: the installer never installs drivers or reboots for you — see [docs/INSTALL.md](docs/INSTALL.md#gpu).
 - **Docker group**: after the installer adds you to the `docker` group, log out and back in once.
-- **Model downloads**: the chat model (~5 GB), Whisper and voices need internet once; after that everything works offline.
+- **Model downloads**: the chat model (~4 GB), Whisper and voices need internet once; after that everything works offline.
 - **ESP32 flashing**: done from a PC with a USB cable (Arduino IDE or arduino-cli) — see [docs/HARDWARE.md](docs/HARDWARE.md).
 - **Wake word**: train your own (about 20–40 min on CPU) or use push-to-talk.
 
@@ -65,6 +67,8 @@ asks before installing anything. It writes a log to `logs/install-*.log`. Then:
 | Topic | File |
 |---|---|
 | Test every app step by step | [docs/TESTING_THE_APPS.md](docs/TESTING_THE_APPS.md) |
+| The brain: model, tools, web login, API | [docs/BRAIN.md](docs/BRAIN.md) |
+| Raspberry Pi speakers & mics (home server or VPS) | [docs/SATELLITE.md](docs/SATELLITE.md) |
 | Install, GPU drivers, uninstall | [docs/INSTALL.md](docs/INSTALL.md) |
 | API keys | [docs/API_KEYS.md](docs/API_KEYS.md) |
 | Voice, wake word & custom voice training | [docs/VOICE.md](docs/VOICE.md) |

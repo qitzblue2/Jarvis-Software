@@ -29,3 +29,9 @@ node_modules/
 dist/
 .pio/
 build/
+
+# Raspberry Pi satellite: pairing file holds the Pi's secret
+satellite/satellite.json
+satellite/*.json
+satellite/models/
+satellite/*.wav

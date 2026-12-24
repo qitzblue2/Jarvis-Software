@@ -98,6 +98,11 @@ class DeviceHub:
         self.client.loop_start()
         return self._connected.wait(timeout)
 
+    def start_background(self) -> None:
+        """Connect without blocking; paho keeps retrying if the broker isn't up yet."""
+        self.client.connect_async(self.host, self.port, keepalive=30)
+        self.client.loop_start()
+
     def stop(self) -> None:
         self.client.loop_stop()
         self.client.disconnect()

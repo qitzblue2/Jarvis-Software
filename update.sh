@@ -14,5 +14,9 @@ EXTRAS="dev"
 [[ "$EXTRAS" == *voice* ]] && .venv/bin/pip install --no-deps "openwakeword==0.6.0"
 ./jarvis secrets init >/dev/null
 ./jarvis devices init-broker >/dev/null
-if docker compose version >/dev/null 2>&1; then compose pull && compose up -d --wait postgres mosquitto; fi
+if docker compose version >/dev/null 2>&1; then compose pull || warn "Couldn't pull container images."; fi
+if [[ -f logs/jarvis.pid ]] && kill -0 "$(cat logs/jarvis.pid)" 2>/dev/null; then
+  say "Restarting JARVIS with the new version…"
+  ./stop.sh && ./start.sh
+fi
 ok "Updated. Run ./doctor.sh to check. To undo: git checkout <previous commit> && ./restore.sh <backup>"

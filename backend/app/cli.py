@@ -1,5 +1,9 @@
 """`./jarvis` - one command for every J.A.R.V.I.S. tool.
 
+  ./jarvis chat                 talk to JARVIS in the terminal
+  ./jarvis serve                run the brain (web page + API + speaker link); ./start.sh runs it in background
+  ./jarvis admin create NAME    create a login for the web page
+  ./jarvis satellites ...       pair Raspberry Pi speakers/microphones
   ./jarvis keys                 easy API key setup (interactive)
   ./jarvis secrets init         generate local passwords (DB, MQTT, session key)
   ./jarvis devices ...          pair, list, send commands to, and monitor ESP32 devices
@@ -82,6 +86,22 @@ def _main(argv: list[str] | None = None) -> int:
         from app.vision.cli import main as vision_main
 
         return vision_main(rest)
+    if cmd == "serve":
+        from app.brain.cli import serve
+
+        return serve(rest)
+    if cmd == "chat":
+        from app.brain.cli import chat
+
+        return chat(rest)
+    if cmd == "admin":
+        from app.brain.cli import admin
+
+        return admin(rest)
+    if cmd in ("satellites", "satellite"):
+        from app.satellite.cli import main as sat_main
+
+        return sat_main(rest)
     if cmd == "testpanel":
         from app.testpanel import main as panel_main
 

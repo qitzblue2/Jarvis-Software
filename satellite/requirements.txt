@@ -1,0 +1,9 @@
+# JARVIS satellite (Raspberry Pi). openwakeword itself is installed with --no-deps by install.sh
+websockets>=13,<17
+numpy>=1.24,<3
+sounddevice>=0.4.7,<1
+onnxruntime>=1.16,<2
+scipy>=1.10,<2
+scikit-learn>=1.3,<2
+tqdm>=4.66,<5
+requests>=2.31,<3

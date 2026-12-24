@@ -1,0 +1,17 @@
+# JARVIS satellite (systemd user service). install.sh fills in @DIR@.
+# Extra options (mic/speaker device, LED, sensitivity) go at the end of ExecStart, e.g.:
+#   ExecStart=@DIR@/.venv/bin/python -u @DIR@/jarvis_satellite.py --input 1 --output 0 --threshold 0.6
+[Unit]
+Description=J.A.R.V.I.S. satellite (microphone + speaker)
+After=network-online.target sound.target pipewire.service pulseaudio.service
+Wants=network-online.target
+
+[Service]
+ExecStart=@DIR@/.venv/bin/python -u @DIR@/jarvis_satellite.py
+WorkingDirectory=@DIR@
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target
