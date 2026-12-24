@@ -1,7 +1,7 @@
 {
   "name": "jarvis-desktop",
   "productName": "JARVIS",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Desktop app for J.A.R.V.I.S.: chat, voice and tests for your own JARVIS server",
   "main": "main.js",
   "license": "MIT",
