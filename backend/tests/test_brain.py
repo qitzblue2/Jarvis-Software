@@ -115,16 +115,18 @@ def test_model_uses_tool_and_reports_result(tmp_path):
 
 
 def test_claim_without_tool_is_corrected(tmp_path):
-    brain, _ = make_brain(tmp_path, ScriptedLLM(say("I've turned off the kitchen lights.")))
+    # first false claim is held back and the model asked to really act; the second one is corrected
+    llm = ScriptedLLM(say("I've turned off the kitchen lights."), say("I've turned off the kitchen lights."))
+    brain, _ = make_brain(tmp_path, llm)
     reply, _ = ask(brain, "the kitchen is too bright, sort it out please")
-    assert "didn't actually do that" in reply
+    assert reply.count("turned off") == 1 and "didn't actually do that" in reply
 
 
 def test_empty_reply_retries_without_tools(tmp_path):
-    llm = ScriptedLLM([], say("It is 36."))  # first round: tokens but nothing usable
+    llm = ScriptedLLM([], [], say("It is 36."))  # nothing usable twice: nudge with tools, then without
     brain, _ = make_brain(tmp_path, llm)
     reply, _ = ask(brain, "what is 15% of 240 roughly speaking")
-    assert reply == "It is 36." and llm.calls[1]["tools"] == []
+    assert reply == "It is 36." and llm.calls[1]["tools"] and llm.calls[2]["tools"] == []
 
 
 def test_failed_device_is_reported_honestly(tmp_path):

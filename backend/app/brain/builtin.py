@@ -284,6 +284,9 @@ def build_registry(svc: Services) -> ToolRegistry:
 
     reg.register(Tool("system_status", "Server health: CPU, memory, uptime, speakers, devices.",
                       NoArgs, Permission.READ, system_status))
+    if s.jarvis_pc_access:
+        from .pc import register_pc_tools
+        register_pc_tools(reg)
     return reg
 
 

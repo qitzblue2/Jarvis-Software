@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     jarvis_mode: Literal["development", "home", "headless", "demo"] = "home"
     jarvis_api_host: str = "127.0.0.1"
     jarvis_api_port: int = 8000
+    jarvis_pc_access: bool = True  # allow the desktop app's "access to this computer" (the app asks too)
     jarvis_api_tls: bool = False  # HTTPS with the server's own certificate (for the desktop app)
 
     jarvis_secret_key: str = ""

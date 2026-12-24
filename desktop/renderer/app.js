@@ -80,7 +80,7 @@ function show(view) {
   $$('.view').forEach((v) => v.classList.toggle('hidden', v.id !== `view-${view}`));
   if (view === 'status') startStatus(); else stopStatus();
   if (view === 'tests') refreshTargets();
-  if (view === 'settings') listMics();
+  if (view === 'settings') { listMics(); loadPc(); loadPcActivity(); }
   if (view === 'chat') $('#input').focus();
 }
 
@@ -179,9 +179,16 @@ async function send(textArg) {
       } else if (ev.type === 'error') {
         full += (full ? '\n\n' : '') + ev.text;
         tEl.innerHTML = `<span class="c-bad">${esc(ev.text)}</span>`;
+      } else if (ev.type === 'pc_request') {
+        toolsEl.insertAdjacentHTML('beforeend', `<div class="tool working" data-pc="${esc(ev.data.tool)}">🖥 on your computer: ${esc(pcLabel(ev.data))} …</div>`);
+        scrollDown();
       } else if (ev.type === 'tool') {
         const s = ev.data.status;
-        toolsEl.insertAdjacentHTML('beforeend', `<div class="tool ${esc(s)}">⚙ ${esc(ev.data.tool)}: ${esc(ev.text)}</div>`);
+        toolsEl.querySelector(`.working[data-pc="${CSS.escape(ev.data.tool)}"]`)?.remove();
+        const first = ev.text.split('\n')[0];
+        const short = first.length > 220 ? first.slice(0, 220) + '…' : first + (ev.text.includes('\n') ? ' …' : '');
+        const icon = ev.data.tool.startsWith('pc_') ? '🖥' : '⚙';
+        toolsEl.insertAdjacentHTML('beforeend', `<div class="tool ${esc(s)}" title="${esc(ev.text.slice(0, 2000))}">${icon} ${esc(ev.data.tool)}: ${esc(short)}</div>`);
       } else if (ev.type === 'action' && ev.text === 'stop') {
         speaker.stop();
       } else if (ev.type === 'done') {
@@ -424,3 +431,50 @@ $('#logout').addEventListener('click', async () => {
 });
 
 start();
+
+// ---------- access to this computer ----------
+function pcLabel(d) {
+  const a = d.args || {};
+  return ({ pc_run_command: `run "${a.command}"`, pc_open: `open ${a.target}`, pc_read_file: `read ${a.path}`,
+    pc_list_folder: `look in ${a.path}`, pc_find_files: `search for "${a.name}"`, pc_write_file: `write ${a.path}`,
+    pc_make_folder: `create ${a.path}`, pc_move: `${a.copy_only ? 'copy' : 'move'} ${a.source} → ${a.destination}`,
+    pc_delete: `delete ${a.path}`, pc_control: `${(a.action || '').replace(/_/g, ' ')} ${a.value || ''}` }[d.tool] || d.tool);
+}
+
+function showPc(s) {
+  $('#pc-enabled').checked = s.enabled;
+  for (const k of ['files', 'apps', 'controls', 'commands']) { $(`#pc-${k}`).checked = s[k]; $(`#pc-${k}`).disabled = !s.enabled; }
+  $(`#pc-approval-${s.approval}`).checked = true;
+  $('#pc-opts').classList.toggle('dim', !s.enabled);
+  $('#pc-badge').textContent = s.enabled ? '🖥 PC access on' : '🖥 PC access off';
+  $('#pc-badge').classList.toggle('on', s.enabled);
+}
+
+async function loadPc() {
+  const r = await J.getPcSettings();
+  if (r.ok) showPc(r.data);
+}
+
+async function savePc() {
+  const r = await J.setPcSettings({
+    enabled: $('#pc-enabled').checked, files: $('#pc-files').checked, apps: $('#pc-apps').checked,
+    controls: $('#pc-controls').checked, commands: $('#pc-commands').checked,
+    approval: $('#pc-approval-all').checked ? 'all' : 'risky',
+  });
+  if (r.ok) showPc(r.data);
+  loadPcActivity();
+}
+
+async function loadPcActivity() {
+  const r = await J.pcActivity();
+  const box = $('#pc-activity');
+  if (!r.ok || !r.data.length) { box.innerHTML = '<div class="muted small">Nothing yet.</div>'; return; }
+  box.innerHTML = r.data.slice(0, 40).map((e) => `<div class="act ${e.ok ? 'ok' : 'bad'}"><span class="muted">${esc(new Date(e.t).toLocaleString())}</span> ` +
+    `${e.ok ? '✓' : '✗'} <b>${esc(pcLabel({ tool: e.tool, args: e.args }))}</b> <span class="muted">${esc(e.message.split('\n')[0].slice(0, 160))}</span></div>`).join('');
+}
+
+for (const id of ['pc-enabled', 'pc-files', 'pc-apps', 'pc-controls', 'pc-commands', 'pc-approval-risky', 'pc-approval-all']) {
+  $(`#${id}`).addEventListener('change', savePc);
+}
+$('#pc-badge').addEventListener('click', () => show('settings'));
+loadPc();

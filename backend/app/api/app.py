@@ -16,6 +16,7 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app import runtime
+from app.brain import pc as pc_mod
 from app.brain.tools import ToolContext
 from app.core.config import Settings, get_settings
 
@@ -33,6 +34,7 @@ class Creds(BaseModel):
 class ChatIn(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
     conversation_id: str = Field(default="", max_length=64)
+    pc: pc_mod.PcInfo | None = None  # sent by the desktop app when "access to this computer" is on
 
 
 class SpeakIn(BaseModel):
@@ -136,13 +138,35 @@ def create_app(settings: Settings | None = None, satellites: bool = True, voice:
     @app.post("/api/chat")
     async def chat(body: ChatIn, request: Request, uid: int = Depends(auth.current_user_id)) -> StreamingResponse:
         conv = body.conversation_id or uuid.uuid4().hex
-        ctx = ToolContext(f"web:{uid}", conv)
         brain = rt(request).brain
+        # The brain's events and requests for the user's computer share one stream back to the app.
+        queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
+        link = None
+        if body.pc is not None and body.pc.allow and rt(request).settings.jarvis_pc_access:
+            link = pc_mod.PcLink(uid, body.pc, queue.put_nowait)
+            pc_mod.LINKS[link.id] = link
+        ctx = ToolContext(f"web:{uid}" + ("/pc" if link else ""), conv, pc=link)
+
+        async def produce() -> None:
+            try:
+                async for ev in brain.handle(body.text, ctx):
+                    queue.put_nowait({"type": ev.type, "text": ev.text, "data": ev.data})
+            except Exception as exc:  # report, never hang the stream
+                log.exception("chat failed")
+                queue.put_nowait({"type": "error", "text": f"{type(exc).__name__}: {exc}", "data": {}})
+            finally:
+                queue.put_nowait(None)
 
         async def stream() -> AsyncIterator[bytes]:
-            yield (json.dumps({"type": "start", "conversation_id": conv}) + "\n").encode()
-            async for ev in brain.handle(body.text, ctx):
-                yield (json.dumps({"type": ev.type, "text": ev.text, "data": ev.data}, default=str) + "\n").encode()
+            yield (json.dumps({"type": "start", "conversation_id": conv, "pc": link is not None}) + "\n").encode()
+            task = asyncio.create_task(produce())
+            try:
+                while (item := await queue.get()) is not None:
+                    yield (json.dumps(item, default=str) + "\n").encode()
+            finally:
+                task.cancel()
+                if link is not None:
+                    pc_mod.LINKS.pop(link.id, None)
 
         return StreamingResponse(stream(), media_type="application/x-ndjson",
                                  headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
@@ -207,6 +231,13 @@ def create_app(settings: Settings | None = None, satellites: bool = True, voice:
             raise HTTPException(503, "satellite server is not running")
         reached = await r.satellites.announce(body.text, body.room or None)
         return {"ok": bool(reached), "rooms": reached}
+
+    @app.post("/api/pc/result")
+    async def pc_result(body: pc_mod.PcResultIn, uid: int = Depends(auth.current_user_id)) -> dict[str, bool]:
+        link = pc_mod.LINKS.get(body.link)
+        if link is None or link.uid != uid or not link.resolve(body):
+            raise HTTPException(404, "no such request (it may have timed out)")
+        return {"ok": True}
 
     # ---------- conversations (chat history for the app) ----------
     @app.get("/api/conversations")

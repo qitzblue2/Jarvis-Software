@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import json
 import logging
 import re
 import time
@@ -25,7 +26,7 @@ from app.devices.protocol import DEVICE_TYPES
 
 from . import router
 from .builtin import Services, build_registry, device_summary
-from .llm import LLMClient, LLMError
+from .llm import LLMClient, LLMError, ToolCall
 from .tools import Outcome, Permission, ToolContext
 
 log = logging.getLogger("jarvis.brain")
@@ -41,37 +42,70 @@ class BrainEvent:
 
 
 class ThinkFilter:
-    """Removes <think>...</think> blocks from a token stream (some models print their reasoning)."""
+    """Removes <think>...</think> blocks from a token stream (some models print their reasoning), and
+    catches <tool_call>...</tool_call> blocks that a model writes as text instead of a real tool call:
+    those are kept in `captured` (never shown to the user) so the brain can run them properly."""
+
+    TAGS = ("think", "tool_call")
 
     def __init__(self) -> None:
         self.buf = ""
-        self.inside = False
+        self.inside: str | None = None
+        self.captured: list[str] = []
+        self._cur = ""
 
     def feed(self, chunk: str) -> str:
         self.buf += chunk
         out = ""
         while True:
             if self.inside:
-                end = self.buf.find("</think>")
+                end_tag = f"</{self.inside}>"
+                end = self.buf.find(end_tag)
                 if end < 0:
-                    self.buf = self.buf[-8:]
+                    keep = len(end_tag) - 1
+                    if len(self.buf) > keep:
+                        if self.inside == "tool_call":
+                            self._cur += self.buf[:-keep]
+                        self.buf = self.buf[-keep:]
                     return out
-                self.buf = self.buf[end + 8:]
-                self.inside = False
+                if self.inside == "tool_call":
+                    self.captured.append(self._cur + self.buf[:end])
+                    self._cur = ""
+                self.buf = self.buf[end + len(end_tag):]
+                self.inside = None
             else:
-                start = self.buf.find("<think>")
-                if start < 0:
-                    safe = len(self.buf) - 7 if "<" in self.buf[-7:] else len(self.buf)
+                found = sorted((i, t) for t in self.TAGS if (i := self.buf.find(f"<{t}>")) >= 0)
+                if not found:
+                    tail = self.buf[-10:]
+                    safe = len(self.buf) - (len(tail) - tail.rfind("<")) if "<" in tail else len(self.buf)
                     out += self.buf[:safe]
                     self.buf = self.buf[safe:]
                     return out
+                start, tag = found[0]
                 out += self.buf[:start]
-                self.buf = self.buf[start + 7:]
-                self.inside = True
+                self.buf = self.buf[start + len(tag) + 2:]
+                self.inside = tag
 
     def flush(self) -> str:
-        rest, self.buf = ("" if self.inside else self.buf), ""
+        if self.inside == "tool_call":
+            self.captured.append(self._cur + self.buf)
+        rest = "" if self.inside else self.buf
+        self.buf, self.inside, self._cur = "", None, ""
         return rest
+
+
+def text_tool_calls(blocks: list[str], offered: set[str]) -> list[ToolCall]:
+    """Turn <tool_call>{"name": ..., "arguments": {...}}</tool_call> text into real calls, but only for
+    tools this request was offered (they still go through the registry's checks like any call)."""
+    calls = []
+    for i, raw in enumerate(blocks):
+        try:
+            obj = json.loads(raw.strip())
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and obj.get("name") in offered and isinstance(obj.get("arguments", {}), dict):
+            calls.append(ToolCall(obj["name"], obj.get("arguments") or {}, f"text{i}"))
+    return calls
 
 
 TOOL_GROUPS: list[tuple[re.Pattern[str], tuple[str, ...]]] = [
@@ -94,12 +128,34 @@ TOOL_GROUPS: list[tuple[re.Pattern[str], tuple[str, ...]]] = [
 ]
 
 
-def select_tools(*texts: str) -> set[str]:
+# Only offered when the chat comes from the desktop app with access to that computer turned on.
+PC_TOOL_GROUPS: list[tuple[re.Pattern[str], tuple[str, ...]]] = [
+    (re.compile(r"\b(files?|folders?|director(y|ies)|documents?|downloads?|desktop|pictures?|photos?|videos?)\b|"
+                r"\.(txt|md|csv|json|log|pdf|docx?|xlsx?|py|js|html?|ini|ya?ml)\b|\b(what'?s|look) in\b|"
+                r"\b(find|search|where( is|'s)|locate|list|show|read)\b", re.I),
+     ("pc_list_folder", "pc_find_files", "pc_read_file")),
+    (re.compile(r"\b(write|save|create|make|new|draft|put)\b.*\b(file|folder|note|txt|document|list)\b|"
+                r"\b(save|write) (it|this|that)\b", re.I), ("pc_write_file", "pc_make_folder")),
+    (re.compile(r"\b(move|rename|copy|duplicate|organi[sz]e|sort|tidy|clean up)\b", re.I),
+     ("pc_move", "pc_list_folder")),
+    (re.compile(r"\b(delete|remove|trash|bin|get rid of)\b", re.I), ("pc_delete", "pc_find_files")),
+    (re.compile(r"\b(open|launch|start|go to|visit|show me)\b|https?://|www\.|\.(com|org|net|io)\b|youtube|"
+                r"spotify|browser|chrome|edge|firefox|notepad|explorer|word|excel|discord|steam", re.I), ("pc_open",)),
+    (re.compile(r"volume|louder|quieter|\bmute|unmute|\bpause|\bplay\b|resume|skip|next (song|track)|previous|"
+                r"\bsong\b|music|\block\b|screenshot|screen ?shot|clipboard|\bpaste|copied|notif|remind me on|"
+                r"\b(my|the) (pc|computer|laptop)\b|\b(cpu|ram|disk|storage|battery)\b", re.I), ("pc_control",)),
+    (re.compile(r"\b(command|terminal|powershell|cmd|shell|bash|script|install|uninstall|update|upgrade|"
+                r"process(es)?|kill|ping|ipconfig|ifconfig|network|wifi|git|npm|pip|winget|choco|brew|apt|"
+                r"running programs?|task ?manager)\b", re.I), ("pc_run_command",)),
+]
+
+
+def select_tools(*texts: str, pc: bool = False) -> set[str]:
     """Pick only the tools a request plausibly needs. Every tool description costs prompt time on a
     CPU (and granite4's hybrid layers can't reuse a cached prompt), so a plain question gets none."""
     joined = " ".join(texts)
     names: set[str] = set()
-    for pat, tools in TOOL_GROUPS:
+    for pat, tools in TOOL_GROUPS + (PC_TOOL_GROUPS if pc else []):
         if pat.search(joined):
             names.update(tools)
     return names
@@ -127,10 +183,11 @@ class Brain:
         "announcements) you MUST call the tool; if no tool fits, say you can't do that.\n"
         "- Only say something was done if the tool result starts with OK. If it says FAILED or REFUSED, "
         "tell the user plainly. If it says it needs confirmation, ask that question and stop.\n"
-        "- Use the calculate tool for maths when it is offered. Never invent sensor readings, times or facts."
+        "- Use the calculate tool for maths when it is offered. Never invent sensor readings, times or facts.\n"
+        "- Call tools through the tool interface, never by writing tool-call text in your reply."
     )
 
-    async def context_prompt(self, tools: set[str] | None = None) -> str:
+    async def context_prompt(self, tools: set[str] | None = None, pc: Any = None) -> str:
         """Things that change (time, devices, notes). Sent just before the question so the long
         static part above stays identical and the model can reuse its cache: much faster on CPU."""
         s = self.svc.settings
@@ -147,6 +204,9 @@ class Brain:
             parts.append("Devices for device_command (use the exact id and argument names):\n" + devs)
         if rooms and (tools is None or "announce" in tools):
             parts.append(f"Speakers online (rooms for announce): {', '.join(rooms)}.")
+        if pc is not None and tools and any(t.startswith("pc_") for t in tools):
+            from .pc import pc_context
+            parts.append(pc_context(pc.info))
         if notes:
             parts.append("Saved notes (#id: text):\n" + "\n".join(f"#{n.id}: {n.text}" for n in notes))
         return "\n".join(parts)
@@ -184,7 +244,7 @@ class Brain:
                     yield BrainEvent("action", "stop")
                 elif fm is not None and fm.tool:
                     out = await self.registry.invoke(fm.tool, fm.args, ToolContext(
-                        f"{ctx.source}/fast", ctx.conversation_id, ctx.satellite_id))
+                        f"{ctx.source}/fast", ctx.conversation_id, ctx.satellite_id, ctx.pc))
                     yield self._tool_event(out)
                     reply, route = fm.phrase(out), "fast"
                     yield BrainEvent("text", reply)
@@ -222,25 +282,39 @@ class Brain:
             messages.append({"role": m.role, "content": m.content[:400]})
         # Short follow-ups ("and 5 minutes?") inherit the tools of the previous request.
         last_user = next((m.content for m in reversed(history) if m.role == "user"), "")
-        wanted = select_tools(text, last_user) if len(text.split()) <= 5 else select_tools(text)
-        messages.append({"role": "system", "content": await self.context_prompt(wanted)})
+        pc = ctx.pc is not None
+        wanted = select_tools(text, last_user, pc=pc) if len(text.split()) <= 5 else select_tools(text, pc=pc)
+        if pc:
+            allowed = set(ctx.pc.info.allow)
+            from .pc import CATEGORY_OF
+            wanted = {t for t in wanted if t not in CATEGORY_OF or CATEGORY_OF[t] in allowed}
+        else:
+            wanted = {t for t in wanted if not t.startswith("pc_")}
+        messages.append({"role": "system", "content": await self.context_prompt(wanted, ctx.pc)})
         messages.append({"role": "user", "content": text})
         tools: list[dict[str, Any]] | None = [t for t in self.registry.llm_schemas()
                                               if t["function"]["name"] in wanted] or None
+        offered = {t["function"]["name"] for t in tools or []}
         outcomes: list[Outcome] = []
         stats: dict[str, Any] = {}
         produced_after_tools = False
+        nudged = claim_retried = False
         all_said = ""
         for round_no in range(MAX_TOOL_ROUNDS):
             filt = ThinkFilter()
             said = ""
             calls = []
+            # While action tools are on offer and nothing has run yet, hold the (short) reply back until the
+            # round ends: if it claims an action without calling a tool, the user never sees the false claim.
+            hold = tools is not None and not outcomes and any(
+                getattr(self.registry.get(n), "permission", None) is not Permission.READ for n in offered)
             async for ev in self.llm.chat(messages, tools):
                 if ev.type == "text":
                     clean = filt.feed(ev.text)
                     if clean:
                         said += clean
-                        yield BrainEvent("text", clean)
+                        if not hold:
+                            yield BrainEvent("text", clean)
                 elif ev.type == "tool_calls":
                     calls = ev.tool_calls
                 elif ev.type == "done":
@@ -248,11 +322,35 @@ class Brain:
             tail = filt.flush()
             if tail:
                 said += tail
-                yield BrainEvent("text", tail)
+                if not hold:
+                    yield BrainEvent("text", tail)
+            if not calls and filt.captured:
+                calls = text_tool_calls(filt.captured, offered)
+                if calls:
+                    log.info("model wrote %d tool call(s) as text; running them properly", len(calls))
+            if hold and not calls and not claim_retried and (CLAIM.search(said) or CLAIM_SHORT.search(said)):
+                claim_retried = True
+                log.info("model claimed an action without a tool call; asking it to really do it: %r", said[:120])
+                actions = sorted(n for n in offered
+                                 if getattr(self.registry.get(n), "permission", None) is not Permission.READ)
+                messages.append({"role": "assistant", "content": said})
+                messages.append({"role": "user", "content": "That didn't happen: you didn't call a tool, so nothing "
+                                 f"was done. Do it now by calling the tool ({', '.join(actions)}). If you can't, "
+                                 "say so."})
+                continue
+            if hold and said:
+                yield BrainEvent("text", said)
             all_said += said
             if not calls and not said.strip() and tools is not None and round_no < MAX_TOOL_ROUNDS - 1:
-                # Nothing usable came back: usually the model tried to call a tool it wasn't offered,
-                # which Ollama drops silently. Ask again without tools so it answers in words.
+                # Nothing usable came back: usually a tool call the model server couldn't parse (or one for
+                # a tool it wasn't offered). First ask once more with the tools and a nudge; after that,
+                # without tools so it answers in words.
+                if not nudged:
+                    nudged = True
+                    log.info("empty reply with tools offered; retrying with a nudge")
+                    messages.append({"role": "system", "content": "Your last reply was empty. Call exactly one of "
+                                     "the offered tools with valid JSON arguments, or answer in words."})
+                    continue
                 log.info("empty reply with tools offered; retrying without tools")
                 tools = None
                 continue
@@ -270,9 +368,10 @@ class Brain:
                                  "tool_call_id": c.id})
             read_only = all(getattr(self.registry.get(c.name), "permission", None) is Permission.READ
                             for c in calls)
-            if not read_only or round_no == MAX_TOOL_ROUNDS - 2:
+            multi_step = any(c.name.startswith("pc_") for c in calls)  # computer tasks often need a next step
+            if (not read_only and not multi_step) or round_no == MAX_TOOL_ROUNDS - 2:
                 tools = None  # the action ran: now just phrase the answer (shorter prompt = faster)
-        if not outcomes and CLAIM.search(all_said):
+        if not outcomes and (CLAIM.search(all_said) or CLAIM_SHORT.search(all_said)):
             # The model described an action but never called a tool: say so instead of letting it stand.
             log.warning("model claimed an action without a tool call: %r", all_said[:200])
             yield BrainEvent("text", " Correction: I didn't actually do that. No action was taken.",
@@ -297,7 +396,13 @@ def _cap(text: str) -> str:
 CLAIM = re.compile(
     r"\b(i'?ve|i have|i just|has been|have been|is now|are now|successfully)\b[^.!?]{0,60}?\b(deleted|removed|"
     r"turned (on|off)|switched|saved|sent|cancell?ed|announced|started|stopped|created|updated|changed|"
-    r"set (up|for|to))\b", re.I)
+    r"set (up|for|to)|opened|moved|renamed|copied|locked|muted|launched|installed|ran)\b", re.I)
+
+# "OK, deleted it." / "Done, the file is created." style claims.
+CLAIM_SHORT = re.compile(
+    r"(^|[.!?]\s+)(ok(ay)?|done|sure|alright|all set)\b[,.!:]?\s*[^.!?]{0,60}?\b(deleted|removed|created|moved|renamed|"
+    r"copied|opened|launched|started|installed|saved|written|wrote|ran|executed|locked|muted|sent|announced|"
+    r"cancell?ed|turned (on|off)|switched|set)\b", re.I)
 
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
 

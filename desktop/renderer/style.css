@@ -109,3 +109,11 @@ th { color: var(--muted); font-weight: 600; }
 .kv span { overflow-wrap: anywhere; }
 .view .card { margin-bottom: 12px; }
 .c-ok { color: var(--ok); } .c-warn { color: var(--warn); } .c-bad { color: var(--bad); } .pad { padding: 6px 8px; }
+.tool.working { color: var(--accent); border-color: var(--accent); opacity: .85; }
+.pc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; margin: 8px 0; }
+#pc-opts.dim { opacity: .5; }
+.activity { max-height: 260px; overflow-y: auto; font-size: 12px; }
+.activity .act { padding: 3px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.activity .act.bad b { color: var(--bad); }
+.pc-badge { width: 100%; font-size: 12px; margin: 6px 0; padding: 6px; background: transparent; color: var(--muted); }
+.pc-badge.on { color: var(--ok); border-color: var(--ok); }

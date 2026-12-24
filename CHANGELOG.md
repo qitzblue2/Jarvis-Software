@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 — 2026-12-24 — access to your computer
+- The desktop app can let JARVIS use the computer it runs on: files (find, read, create, move, delete to the Recycle Bin), open apps/files/websites, volume, media keys, lock, screenshots, clipboard, system info, and shell commands. Off by default; per-category switches; native Allow/Deny popup before risky actions (always before commands). The server only asks: settings, hard limits (no passwords/keys/browser data, no system folders, no disk/boot/firewall/admin commands) and approval all run on the computer itself. Only works while chatting from the app on that computer. Local activity log.
+- Honesty: replies that claim an action without a tool call are held back and the model is asked to really do it; tool calls written as text are run properly instead of being shown; empty replies are retried with tools before falling back.
+
 ## 0.4.0 — 2026-12-24 — desktop app + VPS
 - Desktop app (Electron) for Windows, macOS and Linux: streaming chat with saved conversations, push-to-talk and spoken replies, a tests tab, live status, notes and audit log. Talks to the server over HTTPS pinned to the server's certificate (connection code). GitHub Actions builds the downloads.
 - `./jarvis model setup|test|list`: finds LM Studio, Ollama or llama.cpp on the machine, tests speed and tool calling, saves the settings.

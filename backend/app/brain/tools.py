@@ -2,8 +2,10 @@
 
 - Every tool has a pydantic argument model; invalid arguments are refused.
 - Every tool has a permission level; "confirm" tools wait for an explicit yes.
-- There is no shell, code-execution or file-system tool, and none can be added
-  at runtime: tools are registered in code at start-up only.
+- Tools are registered in code at start-up only; none can be added at runtime.
+- The server itself has no shell, code-execution or file-system tool. The pc_* tools
+  (pc.py) act only on the user's own computer, and only through the desktop app there,
+  which applies the user's settings and asks before anything risky.
 - Every attempt (allowed, denied, pending) is written to the audit log.
 - Results are reported truthfully: a tool only "succeeds" if its handler says so.
 """
@@ -43,6 +45,7 @@ class ToolContext:
     source: str  # "web:sam", "cli", "satellite:kitchen", "fast-path"
     conversation_id: str
     satellite_id: str | None = None
+    pc: Any = None  # app.brain.pc.PcLink when the chat comes from the desktop app with PC access on
 
 
 @dataclass

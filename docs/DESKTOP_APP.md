@@ -51,10 +51,10 @@ Lost the code? `./jarvis app code`. Turn remote access off again: `./jarvis app 
 ## 3. On your laptop: install the app
 | Laptop | File | How |
 |---|---|---|
-| Windows | `JARVIS-0.4.0-win.zip` | Unzip anywhere, run `JARVIS.exe`. Windows may warn "unknown publisher": click *More info → Run anyway* (the app isn't code-signed). |
-| Windows (installer) | `JARVIS-Setup-0.4.0.exe` | From GitHub Actions (below) |
-| macOS | `JARVIS-0.4.0.dmg` | From GitHub Actions. First start: right-click → *Open* (unsigned app) |
-| Linux | `JARVIS-0.4.0.AppImage` | From GitHub Actions. `chmod +x` and run |
+| Windows | `JARVIS-0.5.0-win.zip` | Unzip anywhere, run `JARVIS.exe`. Windows may warn "unknown publisher": click *More info → Run anyway* (the app isn't code-signed). |
+| Windows (installer) | `JARVIS-Setup-0.5.0.exe` | From GitHub Actions (below) |
+| macOS | `JARVIS-0.5.0.dmg` | From GitHub Actions. First start: right-click → *Open* (unsigned app) |
+| Linux | `JARVIS-0.5.0.AppImage` | From GitHub Actions. `chmod +x` and run |
 
 **Where to download:** GitHub → your repository → *Actions* → **Desktop app** → newest run →
 *Artifacts* at the bottom. GitHub builds it automatically whenever the app's code changes.
@@ -76,6 +76,8 @@ token is stored encrypted with your operating system's keychain.
 - **Tests:** *Run all tests* checks the server, database, AI model (with speed), tools, memory, voice,
   wake word, devices and room speakers on the real server. Interactive checks: blink an ESP32 LED,
   speak a message on a Raspberry Pi, record your mic and see the transcript, play the voice.
+- **Your computer** (off until you turn it on in *Settings*): files, apps, volume and media,
+  screenshots, clipboard, and commands you approve one by one. See [PC_ACCESS.md](PC_ACCESS.md).
 - **Status:** live view of the model, database, device link, voice, rooms, devices (with sensor readings),
   timers, saved notes (you can delete them), and the audit log of every action JARVIS took or refused.
 

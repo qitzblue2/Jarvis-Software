@@ -71,6 +71,7 @@ asks before installing anything. It writes a log to `logs/install-*.log`. Then:
 | The brain: model, tools, web login, API | [docs/BRAIN.md](docs/BRAIN.md) |
 | Raspberry Pi speakers & mics (home server or VPS) | [docs/SATELLITE.md](docs/SATELLITE.md) |
 | JARVIS on a VPS + the laptop app | [docs/DESKTOP_APP.md](docs/DESKTOP_APP.md) |
+| Letting JARVIS use your computer | [docs/PC_ACCESS.md](docs/PC_ACCESS.md) |
 | Install, GPU drivers, uninstall | [docs/INSTALL.md](docs/INSTALL.md) |
 | API keys | [docs/API_KEYS.md](docs/API_KEYS.md) |
 | Voice, wake word & custom voice training | [docs/VOICE.md](docs/VOICE.md) |

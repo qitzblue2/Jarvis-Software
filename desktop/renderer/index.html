@@ -37,6 +37,7 @@
       <button data-view="status" class="nav">📊 Status</button>
       <button data-view="settings" class="nav">⚙ Settings</button>
     </nav>
+    <button id="pc-badge" class="pc-badge">🖥 PC access off</button>
     <div id="srv-line" class="muted small"></div>
   </aside>
 
@@ -119,6 +120,25 @@
         <label class="check"><input type="checkbox" id="set-speak"> Speak replies out loud</label>
         <label class="check"><input type="checkbox" id="set-autosend" checked> Send what I said automatically</label>
         <label>Microphone <select id="set-mic"></select></label>
+      </div>
+      <div class="card">
+        <h4>Access to this computer</h4>
+        <label class="check"><input type="checkbox" id="pc-enabled"> Let JARVIS use this computer while I chat from this app</label>
+        <div id="pc-opts">
+          <div class="pc-grid">
+            <label class="check"><input type="checkbox" id="pc-files"> Files: find, read, create, move, delete</label>
+            <label class="check"><input type="checkbox" id="pc-apps"> Open apps, files and websites</label>
+            <label class="check"><input type="checkbox" id="pc-controls"> Volume, media, lock, screenshots, clipboard</label>
+            <label class="check"><input type="checkbox" id="pc-commands"> Run commands (you approve each one)</label>
+          </div>
+          <p class="small muted">Ask me first:</p>
+          <label class="check"><input type="radio" name="pc-approval" id="pc-approval-risky"> Only for risky things: deleting, overwriting, running programs or commands</label>
+          <label class="check"><input type="radio" name="pc-approval" id="pc-approval-all"> For every change</label>
+          <p class="small muted">Always off limits: passwords, keys, browser data, system folders, disk/boot/firewall
+            commands and admin rights. Voice from your Raspberry Pis can't use this computer.</p>
+          <h4>Recent activity</h4>
+          <div id="pc-activity" class="activity"></div>
+        </div>
       </div>
       <div class="card">
         <h4>About</h4>

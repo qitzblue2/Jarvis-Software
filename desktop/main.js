@@ -2,10 +2,12 @@
 // over HTTPS pinned to the server's certificate fingerprint (from the connection code).
 'use strict';
 
-const { app, BrowserWindow, ipcMain, session, safeStorage, shell, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, session, safeStorage, shell, Menu, dialog, clipboard, Notification, desktopCapturer, screen } = require('electron');
+const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
 const { parseCode, electronFingerprint } = require('./lib/code');
+const { createPc, DEFAULTS: PC_DEFAULTS, CATEGORY: PC_CATEGORY } = require('./lib/pc');
 
 const CONFIG = () => path.join(app.getPath('userData'), 'connection.json');
 let win = null;
@@ -100,6 +102,93 @@ async function errorText(res) {
   }
 }
 
+// ---------- access to this computer ----------
+const PC_SETTINGS = () => path.join(app.getPath('userData'), 'pc-settings.json');
+const PC_LOG = () => path.join(app.getPath('userData'), 'pc-activity.log');
+let pcSettings = { ...PC_DEFAULTS };
+let pc = null;
+
+function loadPcSettings() {
+  try { pcSettings = { ...PC_DEFAULTS, ...JSON.parse(fs.readFileSync(PC_SETTINGS(), 'utf8')) }; } catch { pcSettings = { ...PC_DEFAULTS }; }
+}
+
+function savePcSettings() {
+  fs.mkdirSync(path.dirname(PC_SETTINGS()), { recursive: true });
+  fs.writeFileSync(PC_SETTINGS(), JSON.stringify(pcSettings, null, 2), { mode: 0o600 });
+}
+
+function osName() {
+  if (process.platform === 'win32') return Number(os.release().split('.')[2]) >= 22000 ? 'Windows 11' : 'Windows 10';
+  if (process.platform === 'darwin') return `macOS ${os.release()}`;
+  return 'Linux';
+}
+
+function pcFolders() {
+  const out = {};
+  for (const k of ['desktop', 'documents', 'downloads', 'pictures', 'music', 'videos']) {
+    let p = '';
+    try { p = app.getPath(k); } catch { /* not on this OS */ }
+    // Linux without xdg-user-dirs reports the home folder itself for these: use the usual names
+    if (!p || path.resolve(p) === path.resolve(os.homedir())) p = path.join(os.homedir(), k[0].toUpperCase() + k.slice(1));
+    out[k] = p;
+  }
+  return out;
+}
+
+// The approval popup is a native dialog from this (main) process, so nothing shown in the chat
+// window, including text the model wrote, can click it or fake it.
+async function pcConfirm(title, detail) {
+  if (!win || win.isDestroyed()) return false;
+  if (win.isMinimized()) win.restore();
+  win.show(); win.focus(); win.flashFrame(true);
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 120000);
+  try {
+    const r = await dialog.showMessageBox(win, {
+      type: 'warning', title: 'JARVIS', message: title, detail: `${detail}\n\n(No answer in 2 minutes = Deny.)`,
+      buttons: ['Allow', 'Deny'], defaultId: 1, cancelId: 1, noLink: true, signal: ctl.signal,
+    });
+    return r.response === 0;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+    win.flashFrame(false);
+  }
+}
+
+function pcLog(entry) {
+  const f = PC_LOG();
+  try { if (fs.statSync(f).size > 1024 * 1024) fs.renameSync(f, `${f}.old`); } catch { /* new file */ }
+  fs.appendFileSync(f, `${JSON.stringify(entry)}\n`, { mode: 0o600 });
+}
+
+function setupPc() {
+  loadPcSettings();
+  pc = createPc({
+    platform: process.platform, home: os.homedir(), folders: pcFolders(), osName: osName(),
+    appData: process.env.APPDATA, localAppData: process.env.LOCALAPPDATA, userData: app.getPath('userData'),
+    settings: () => pcSettings, confirm: pcConfirm, log: pcLog,
+    electron: { shell, clipboard, Notification, desktopCapturer, screen },
+  });
+}
+
+function pcInfo() {
+  if (!pcSettings.enabled) return null;
+  const allow = Object.values(PC_CATEGORY).filter((c, i, a) => a.indexOf(c) === i && pcSettings[c]);
+  if (!allow.length) return null;
+  const os_ = { win32: 'windows', darwin: 'macos' }[process.platform] || 'linux';
+  return { os: os_, os_name: osName(), home: os.homedir(), folders: pcFolders(), allow };
+}
+
+async function servePcRequest(d) {
+  const res = PC_CATEGORY[d.tool] ? await pc.run(d.tool, d.args) : { ok: false, message: 'unknown tool', data: {} };
+  try {
+    await call('POST', '/api/pc/result', { json: { link: d.link, id: d.id, ok: !!res.ok, message: String(res.message).slice(0, 20000), data: res.data || {} } });
+  } catch { /* the chat may have ended; the server then reports a timeout */ }
+  return res;
+}
+
 // ---------- IPC for the window ----------
 function handle(name, fn) {
   ipcMain.handle(name, async (_e, ...args) => {
@@ -168,7 +257,7 @@ handle('chat:send', async ({ id, text, conversationId }) => {
   streams.set(id, ctl);
   const send = (ev) => win && !win.isDestroyed() && win.webContents.send('chat:event', { id, ev });
   try {
-    const res = await call('POST', '/api/chat', { json: { text, conversation_id: conversationId || '' }, signal: ctl.signal });
+    const res = await call('POST', '/api/chat', { json: { text, conversation_id: conversationId || '', pc: pcInfo() }, signal: ctl.signal });
     if (!res.ok) throw new Error(res.status === 401 ? 'Your login expired. Please connect again.' : await errorText(res));
     const reader = res.body.getReader();
     const dec = new TextDecoder();
@@ -181,7 +270,14 @@ handle('chat:send', async ({ id, text, conversationId }) => {
       while ((i = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, i).trim();
         buf = buf.slice(i + 1);
-        if (line) send(JSON.parse(line));
+        if (!line) continue;
+        const ev = JSON.parse(line);
+        if (ev.type === 'pc_request') {
+          send({ type: 'pc_request', text: '', data: { tool: ev.data.tool, args: ev.data.args } });
+          servePcRequest(ev.data); // runs alongside the stream; the result goes back to the server
+          continue;
+        }
+        send(ev);
       }
     }
   } catch (err) {
@@ -196,6 +292,33 @@ handle('chat:send', async ({ id, text, conversationId }) => {
 handle('chat:stop', async (id) => {
   streams.get(id)?.abort();
   return true;
+});
+
+handle('pc:get', async () => ({ ...pcSettings, platform: process.platform }));
+
+handle('pc:set', async (next) => {
+  const turningOn = next.enabled && !pcSettings.enabled;
+  if (turningOn) {
+    const r = await dialog.showMessageBox(win, {
+      type: 'warning', title: 'JARVIS', message: 'Give JARVIS access to this computer?',
+      detail: 'While you chat from this app, JARVIS can work with your files, open apps and websites, control volume, media, '
+        + 'clipboard and screenshots, and (after you approve each one) run commands.\n\n'
+        + 'It always asks before deleting, overwriting or running a command. Passwords, keys and browser data are off limits. '
+        + 'Voice from your Raspberry Pis can never use this computer. You can turn this off at any time.',
+      buttons: ['Turn on', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true,
+    });
+    if (r.response !== 0) return { ...pcSettings, platform: process.platform };
+  }
+  for (const k of ['enabled', 'files', 'apps', 'controls', 'commands']) if (k in next) pcSettings[k] = !!next[k];
+  if (next.approval === 'all' || next.approval === 'risky') pcSettings.approval = next.approval;
+  savePcSettings();
+  return { ...pcSettings, platform: process.platform };
+});
+
+handle('pc:activity', async () => {
+  try {
+    return fs.readFileSync(PC_LOG(), 'utf8').trim().split('\n').slice(-100).reverse().map((l) => JSON.parse(l));
+  } catch { return []; }
 });
 
 handle('open:external', async (url) => {
@@ -224,6 +347,7 @@ app.whenReady().then(() => {
     { role: 'appMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' },
   ]) : null);
   setupSession();
+  setupPc();
   conn = loadConn();
   if (conn) pin(conn.host, conn.fingerprint);
   createWindow();
